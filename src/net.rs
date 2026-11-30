@@ -128,6 +128,7 @@ pub struct Facts {
     pub imports: Vec<(String, Loc)>,            // modules they need
     pub defs: Vec<(Option<String>, String)>,    // classes and functions they define, by module
     pub hooks: Vec<(Hook, String, Loc)>,        // methods they replace or wrap
+    pub adds: Vec<(String, Loc)>,               // methods and fields they add to classes
     pub cet: Vec<(String, Loc)>,                // methods its CET scripts Override
     pub records: Vec<Rec>,                      // tweak records it edits
     pub archives: Vec<(String, PathBuf)>,       // its .archive files, read when needed
@@ -156,6 +157,7 @@ impl Facts {
         self.imports.extend(r.imports.iter().zip(&r.lines).map(|(m, &l)| (m.clone(), at(l))));
         self.defs.extend(r.defs.iter().map(|d| (r.module.clone(), d.clone())));
         self.hooks.extend(r.hooks.iter().map(|(h, t, l)| (*h, t.clone(), at(*l))));
+        self.adds.extend(r.adds.iter().map(|(a, l)| (a.clone(), at(*l))));
     }
 
     /// Engine-reaching when its scripts change game code (replace or wrap a method, or Override one in CET) or it edits
@@ -443,7 +445,7 @@ pub fn net(mods: &mut [Mod], nl: &List, has: &dyn Fn(&str) -> bool, fw: &BTreeSe
     // a Candidate is checked against every mod, since one mod against the rest is cheap and its overlaps are the point
     let pair = |i: usize, j: usize| match cand { Some(c) => i == c || j == c, None => engine[i] && engine[j] || suite[i].is_some() && suite[i] == suite[j] };
     for i in (0..mods.len()).filter(|&i| cand.is_some() || engine[i] || suite[i].is_some()) { mods[i].facts.read_archives() }
-    overlaps(mods, &pair, &|i, j| patch[i] != patch[j], &mut n);
+    overlaps(mods, &pair, &|i, j| cand.is_none_or(|c| i == c || j == c), &|i, j| patch[i] != patch[j], &mut n);
     n
 }
 
@@ -454,31 +456,53 @@ type Pair<T> = (T, T);
 
 fn reach(r: Reach) -> &'static str { if r == Reach::Engine { "engine-reaching" } else { "contained" } }
 
-/// The **Overlaps** between mods that `pair` says to compare: the same method replaced twice, the same CET Override,
-/// the same record field set twice, the same game file in two archives. A method one mod replaces and another wraps is
-/// a detail line under the replacing mod; two wraps chain safely and aren't shown.
-/// `meant` tells pairs whose shared archive files are by design, such as a core's camo add-on and the items it recolours.
-fn overlaps(mods: &[Mod], pair: &dyn Fn(usize, usize) -> bool, meant: &dyn Fn(usize, usize) -> bool, n: &mut Net) {
+/// The **Overlaps** between mods that `pair` says to compare: the same method replaced twice (a wrap that never calls
+/// the original counts as a replace), the same CET Override, the same record field set twice, the same game file in
+/// two archives, and (between any two mods `every` allows, since adding is no reach) the same method or field added to
+/// a class twice. A method one mod replaces and another wraps is a detail line under the replacing mod; two wraps chain
+/// safely and aren't shown. `meant` tells pairs whose shared archive files are by design, such as a core's camo add-on
+/// and the items it recolours.
+fn overlaps(mods: &[Mod], pair: &dyn Fn(usize, usize) -> bool, every: &dyn Fn(usize, usize) -> bool, meant: &dyn Fn(usize, usize) -> bool, n: &mut Net) {
     let mut by: BTreeMap<(usize, usize), Vec<String>> = BTreeMap::new();
     let mut detail: BTreeMap<usize, (Vec<String>, BTreeSet<usize>)> = BTreeMap::new();
     let mut targets: BTreeMap<&str, Vec<(usize, Hook, &Loc)>> = BTreeMap::new();
     for (i, m) in mods.iter().enumerate() { for (h, t, l) in &m.facts.hooks { targets.entry(t).or_default().push((i, *h, l)) } }
+    let cut = |i: usize| format!("{}'s wrap never calls the original, so it acts as a replace.", mods[i].name);
     for (t, v) in &targets {
         for (k, &(i, hi, li)) in v.iter().enumerate() {
             for &(j, hj, lj) in &v[k + 1..] {
                 if i == j || !pair(i, j) { continue }
-                match (hi, hj) {
-                    (Hook::Replace, Hook::Replace) => by.entry((i.min(j), i.max(j))).or_default().push(format!("Both replace {t} ({li}; {lj}): only one of them takes effect.")),
+                let line = match (hi, hj) {
+                    (Hook::Wrap, Hook::Wrap) => continue,
                     (Hook::Replace, Hook::Wrap) | (Hook::Wrap, Hook::Replace) => {
                         let (r, w, lw) = if hi == Hook::Replace { (i, j, lj) } else { (j, i, li) };
                         let d = detail.entry(r).or_default();
                         d.0.push(format!("{t}: {} wraps it ({lw}), so its code runs around {}'s version, not the game's.", mods[w].name, mods[r].name));
                         d.1.insert(w);
+                        continue
                     }
-                    _ => {}
-                }
+                    (Hook::Shadow, Hook::Wrap) | (Hook::Wrap, Hook::Shadow) => {
+                        let ((s, ls), (w, lw)) = if hi == Hook::Shadow { ((i, li), (j, lj)) } else { ((j, lj), (i, li)) };
+                        format!("{} wraps {t} without ever calling the original ({ls}), so {}'s wrap of it ({lw}) is skipped whenever {}'s runs first.", mods[s].name, mods[w].name, mods[s].name)
+                    }
+                    _ => {
+                        let notes: Vec<String> = [(i, hi), (j, hj)].into_iter().filter(|x| x.1 == Hook::Shadow).map(|x| cut(x.0)).collect();
+                        format!("Both replace {t} ({li}; {lj}): only one of them takes effect.{}", notes.iter().map(|x| format!(" {x}")).collect::<String>())
+                    }
+                };
+                by.entry((i.min(j), i.max(j))).or_default().push(line);
             }
         }
+    }
+    let mut adds: BTreeMap<&str, Vec<(usize, &Loc)>> = BTreeMap::new();
+    for (i, m) in mods.iter().enumerate() { for (a, l) in &m.facts.adds { adds.entry(a).or_default().push((i, l)) } }
+    for (a, v) in &adds {
+        for (k, &(i, li)) in v.iter().enumerate() { for &(j, lj) in &v[k + 1..] { if i != j && every(i, j) {
+            by.entry((i.min(j), i.max(j))).or_default().push(match a.split_once('(') {
+                Some((m, _)) => format!("Both add the method {m} ({li}; {lj}), which redscript warns might cause a runtime error."),
+                None => format!("Both add the field {a} ({li}; {lj}): only one of them takes effect."),
+            });
+        } } }
     }
     let mut cet: BTreeMap<&str, Vec<(usize, &Loc)>> = BTreeMap::new();
     for (i, m) in mods.iter().enumerate() { for (t, l) in &m.facts.cet { cet.entry(t).or_default().push((i, l)) } }
@@ -591,8 +615,8 @@ mod tests {
         let mut mods = vec![
             m("SortA", |f| f.script("r6/scripts/SortA/a.reds", &s("@replaceMethod(NewItemCompareBuilder)\npublic func QualityAsc() {}\n"))),
             m("SortB", |f| f.script("r6/scripts/SortB/b.reds", &s("@replaceMethod(NewItemCompareBuilder)\n\npublic func QualityAsc() {}\n"))),
-            m("Wrapper", |f| f.script("r6/scripts/Wrapper/w.reds", &s("@wrapMethod(NewItemCompareBuilder)\npublic func QualityAsc() {}\n@wrapMethod(X)\nfunc Y() {}\n"))),
-            m("Wrapper2", |f| f.script("r6/scripts/Wrapper2/w.reds", &s("@wrapMethod(X)\nfunc Y() {}\n"))),
+            m("Wrapper", |f| f.script("r6/scripts/Wrapper/w.reds", &s("@wrapMethod(NewItemCompareBuilder)\npublic func QualityAsc() { wrappedMethod(); }\n@wrapMethod(X)\nfunc Y() { if a { wrappedMethod(); } }\n"))),
+            m("Wrapper2", |f| f.script("r6/scripts/Wrapper2/w.reds", &s("@wrapMethod(X)\nfunc Y() -> Bool { return wrappedMethod(); }\n"))),
             m("Plain", |f| f.script("r6/scripts/Plain/p.reds", &s("@addMethod(X)\nfunc Z() {}\n"))),
         ];
         let n = net(&mut mods, &List::parse("schema = 1\nupdated = \"x\"").unwrap(), &|_| true, &BTreeSet::new(), false, None);
@@ -601,6 +625,44 @@ mod tests {
             "Both replace NewItemCompareBuilder.QualityAsc (r6/scripts/SortA/a.reds line 1; r6/scripts/SortB/b.reds line 1): only one of them takes effect.".into()], mods: vec![0, 1] }]);
         assert_eq!(n.details.len(), 2, "each replacing mod gets the wrapper as a detail; two wraps aren't shown");
         assert!(n.details[0].lines[0].starts_with("NewItemCompareBuilder.QualityAsc: Wrapper wraps it (r6/scripts/Wrapper/w.reds line 1)"));
+    }
+
+    #[test]
+    fn wraps_that_never_call_the_original() {
+        let s = |code: &str| crate::check::reds(code);
+        let mut mods = vec![
+            m("Cut", |f| f.script("r6/scripts/Cut/c.reds", &s("@wrapMethod(A)\nfunc B() -> Bool {\n  return true; // wrappedMethod() is never called\n}\n@wrapMethod(C)\nfunc D() { if x { } }\n"))),
+            m("Chain", |f| f.script("r6/scripts/Chain/w.reds", &s("@wrapMethod(A)\nfunc B() -> Bool { return wrappedMethod(); }\n"))),
+            m("Swap", |f| f.script("r6/scripts/Swap/r.reds", &s("@replaceMethod(C)\nfunc D() {}\n"))),
+            m("Ctor", |f| f.script("r6/scripts/Ctor/k.reds", &s("@wrapConstructor(C)\nfunc New() {}\n"))),
+        ];
+        assert_eq!(mods[0].facts.hooks.iter().map(|h| h.0).collect::<Vec<_>>(), [Hook::Shadow, Hook::Shadow]);
+        assert_eq!(mods[3].facts.hooks[0].0, Hook::Wrap, "a constructor wrap has no wrappedMethod() to call");
+        let n = net(&mut mods, &List::EMPTY, &|_| true, &BTreeSet::new(), false, None);
+        let lines: Vec<(&str, &str)> = n.overlaps.iter().flat_map(|r| r.lines.iter().map(|l| (r.title.as_str(), l.as_str()))).collect();
+        assert_eq!(lines, [
+            ("Cut and Chain", "Cut wraps A.B without ever calling the original (r6/scripts/Cut/c.reds line 1), so Chain's wrap of it (r6/scripts/Chain/w.reds line 1) is skipped whenever Cut's runs first."),
+            ("Cut and Swap", "Both replace C.D (r6/scripts/Cut/c.reds line 5; r6/scripts/Swap/r.reds line 1): only one of them takes effect. Cut's wrap never calls the original, so it acts as a replace.")]);
+    }
+
+    #[test]
+    fn added_methods_and_fields() {
+        let s = |code: &str| crate::check::reds(code);
+        let mut mods = vec![
+            m("Knives", |f| f.script("r6/scripts/Knives/k.reds", &s("@addMethod(Reaction)\nprivate func Silenced(e: ref<Stim>, opt n: Int32) -> Bool { return true; }\n\
+                @addField(Reaction)\npublic let quiet: Bool;\n@addMethod(Reaction)\nfunc Odd(a: Int32) {}\n"))),
+            m("Stealth", |f| f.script("r6/scripts/Stealth/s.reds", &s("@if(!ModuleExists(\"Knives\"))\n@addMethod(Reaction)\nprivate func Silenced(e: ref<Stim>, opt n: Int32) -> Bool { return false; }\n"))),
+            m("Other", |f| f.script("r6/scripts/Other/o.reds", &s("@addMethod(Reaction)\nprivate func Silenced(ev:   ref<Stim>, opt x: Int32) -> Bool { return false; }\n\
+                @addField(Reaction) let quiet: Bool;\n@addMethod(Reaction)\nfunc Odd(a: Float) {}\n"))),
+        ];
+        assert!(mods[1].facts.adds.is_empty(), "a stand-in under @if(!ModuleExists) only compiles when the other mod is missing");
+        let n = net(&mut mods, &List::EMPTY, &|_| true, &BTreeSet::new(), false, None);
+        assert_eq!(n.engine, 0, "adding is no reach, yet the two are still compared");
+        assert_eq!(n.overlaps, [Row { title: "Knives and Other".into(), mods: vec![0, 2], lines: vec![
+            "Both add the method Reaction.Silenced (r6/scripts/Knives/k.reds line 1; r6/scripts/Other/o.reds line 1), which redscript warns might cause a runtime error.".into(),
+            "Both add the field Reaction.quiet (r6/scripts/Knives/k.reds line 3; r6/scripts/Other/o.reds line 3): only one of them takes effect.".into()] }],
+            "Odd(Int32) and Odd(Float) are overloads, not the same method");
+        assert!(n.breaks.is_empty());
     }
 
     #[test]
