@@ -227,17 +227,41 @@ pub fn name(p: &Path) -> String { p.file_name().map_or_else(String::new, |n| n.t
 /// Does `p` end in one of `exts`, such as "dll", in any case?
 pub fn ext(p: &Path, exts: &[&str]) -> bool { p.extension().is_some_and(|x| exts.iter().any(|e| x.eq_ignore_ascii_case(e))) }
 
-/// What a mod's script does to a method of the game's: replaces it, or wraps it (runs around it).
+/// What a mod's script does to a method of the game's: replaces it, wraps it (runs around it), or wraps it without ever
+/// calling `wrappedMethod()`, which replaces it in effect and cuts off any wrap applied inside it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Hook { Replace, Wrap }
+pub enum Hook { Replace, Wrap, Shadow }
 
 /// A redscript file's facts: the module it declares, the modules it has to import (not those under
-/// `@if(ModuleExists(..))`) with their lines, the classes and functions it defines, every name its code uses, and the
-/// methods it replaces or wraps ("Class.Method", with the line).
+/// `@if(ModuleExists(..))`) with their lines, the classes and functions it defines, every name its code uses, the
+/// methods it replaces or wraps ("Class.Method", with the line), and the methods and fields it adds to classes
+/// ("Class.Method(Int32, Bool)" with the parameter types, which tell overloads apart, or "Class.field"). Definitions
+/// and hooks under `@if(!ModuleExists(..))` are left out: they stand in only when another mod is missing.
 #[derive(Default, Debug)]
 pub struct Reds {
     pub module: Option<String>, pub imports: Vec<String>, pub lines: Vec<usize>,
-    pub defs: Vec<String>, pub names: HashSet<String>, pub hooks: Vec<(Hook, String, usize)>,
+    pub defs: Vec<String>, pub names: HashSet<String>, pub hooks: Vec<(Hook, String, usize)>, pub adds: Vec<(String, usize)>,
+}
+
+/// Does the body after a func (its tokens from `func` on) call `wrappedMethod`?
+fn calls(toks: &[(&str, usize)]) -> bool {
+    let mut d = 0;
+    for &(t, _) in toks {
+        match t {
+            "{" => d += 1,
+            "}" if d <= 1 => return false,
+            "}" => d -= 1,
+            "wrappedMethod" => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// "Name(a: Int32, opt b: ref<X>) -> Bool {" -> "(Int32, ref<X>)": a function's parameter types.
+fn params(rest: &str) -> String {
+    let p = rest.split_once('(').and_then(|(_, r)| r.split_once(')')).map_or("", |x| x.0);
+    format!("({})", p.split(',').filter_map(|a| a.split_once(':')).map(|(_, t)| t.split_whitespace().collect::<String>()).collect::<Vec<_>>().join(", "))
 }
 
 /// A redscript file in the install: its root, **Mod entry** and path, and its facts.
@@ -290,7 +314,9 @@ pub fn reds(t: &str) -> Reds {
         } else { if b"{}@".contains(&b[i]) { toks.push((&code[i..=i], line)) } else if b[i] == b'\n' { line += 1 } i += 1 }
     }
     let word = |t: &str| !b"{}@".contains(&t.as_bytes()[0]);
-    let (mut depth, mut method, mut hook) = (0usize, false, None);   // method: the next func wraps, replaces or adds a method
+    let from = |t: &str| &code[t.as_ptr() as usize - code.as_ptr() as usize..];     // the code from a token on
+    // method: the next func wraps, replaces or adds a method; unless: the next definition is under @if(!ModuleExists(..))
+    let (mut depth, mut method, mut hook, mut add, mut unless) = (0usize, false, None, None, false);
     for (k, &(t, at)) in toks.iter().enumerate() {
         let next = toks.get(k + 1).map(|n| n.0).filter(|n| word(n));
         match t {
@@ -298,21 +324,31 @@ pub fn reds(t: &str) -> Reds {
             "}" => depth = depth.saturating_sub(1),
             "@" => {
                 method |= next.is_some_and(|a| ["Method", "Global", "Constructor", "Field"].into_iter().any(|s| a.ends_with(s)));
+                unless |= next == Some("if") && from(toks[k + 1].0)[2..].trim_start_matches([' ', '(']).starts_with('!');
                 let class = || toks.get(k + 2).map(|n| n.0).filter(|n| word(n) && !["public", "private", "protected", "func", "cb", "final", "static"].contains(n));
                 hook = match next {
                     Some("replaceMethod" | "replaceGlobal") => Some((Hook::Replace, class(), at)),
-                    Some("wrapMethod" | "wrapGlobal" | "wrapConstructor") => Some((Hook::Wrap, class(), at)),
-                    Some("addMethod" | "addField") => None,     // adds its own: no hook on the game's
+                    Some("wrapMethod" | "wrapGlobal") => Some((Hook::Shadow, class(), at)),    // a Wrap once its body calls wrappedMethod()
+                    Some("wrapConstructor") => Some((Hook::Wrap, class(), at)),
+                    Some(a @ ("addMethod" | "addField")) => { add = class().map(|c| (c, a == "addField", at)); None }    // adds its own: no hook on the game's
                     _ => hook,
                 };
             }
-            "class" | "struct" | "enum" => r.defs.extend(next.map(str::to_string)),
+            "class" | "struct" | "enum" => if !std::mem::take(&mut unless) { r.defs.extend(next.map(str::to_string)) },
             "func" | "let" | "var" if depth == 0 => {
-                if let (Some((h, c, at)), Some(n)) = (hook.take(), next) { r.hooks.push((h, c.map_or_else(|| n.to_string(), |c| format!("{c}.{n}")), at)) }
+                let (a, guarded) = (add.take(), std::mem::take(&mut unless));
+                if let (Some((h, c, at)), Some(n), false) = (hook.take(), next, guarded) {
+                    let h = if h == Hook::Shadow && calls(&toks[k..]) { Hook::Wrap } else { h };
+                    r.hooks.push((h, c.map_or_else(|| n.to_string(), |c| format!("{c}.{n}")), at));
+                }
+                if let (Some((c, field, at)), Some(n), false) = (a, next, guarded) {
+                    r.adds.push((if field { format!("{c}.{n}") } else { format!("{c}.{n}{}", params(from(n))) }, at));
+                }
                 let native = toks[k.saturating_sub(3)..k].iter().any(|p| p.0 == "native" || p.0 == "importonly");   // declares the game's own
-                if t == "func" && !method && !native { r.defs.extend(next.map(str::to_string)) }
+                if t == "func" && !method && !native && !guarded { r.defs.extend(next.map(str::to_string)) }
                 method = false;
             }
+            "func" | "let" | "var" | "import" => unless = false,
             _ => {}
         }
     }
@@ -482,9 +518,10 @@ pub fn list(v: &[String]) -> String { match v { [rest @ .., last] if !rest.is_em
 /// One redscript error: (code, file, message), such as ("UNRESOLVED_IMPORT", "a.reds", "module 'X' has no members or does not exist").
 type Fault<'a> = (&'a str, &'a str, &'a str);
 
-/// Why redscript couldn't compile a mod, from its errors. Mods it builds on that aren't installed, part of it installed
-/// twice and names nothing defines each have their own fix; anything else points to a game update.
-fn cause(errs: &[Fault]) -> String {
+/// Why redscript couldn't compile a mod (its folder in r6/scripts), from its errors. Mods it builds on that aren't
+/// installed, a name defined twice (by a copy of itself, another mod or the game) and names nothing defines each have
+/// their own fix; anything else points to a game update.
+fn cause(folder: &str, errs: &[Fault]) -> String {
     let (mut imports, mut names): (Vec<String>, Vec<(String, usize)>) = (vec![], vec![]);
     for (code, _, m) in errs {
         let Some(n) = m.split('\'').nth(1).filter(|n| !n.is_empty()).map(str::to_string) else { continue };
@@ -496,10 +533,22 @@ fn cause(errs: &[Fault]) -> String {
     }
     let mods: Vec<String> = imports.iter().filter(|m| !imports.iter().any(|o| m.starts_with(&format!("{o}.")))).cloned().collect();
     names.sort_by_key(|n| std::cmp::Reverse(n.1));               // the most used first: the best hint at what's missing
-    let twice = errs.iter().find(|e| e.0 == "SYM_REDEFINITION").map(|(_, f, m)|
-        (f, m.split("defined at '").nth(1).and_then(|p| p.rsplit(['/', '\\']).next()).and_then(|p| p.split(':').next()).unwrap_or("another file")));
+    let twice = errs.iter().find(|e| e.0 == "SYM_REDEFINITION").map(|&(_, f, m)| {
+        // the other definition's path: its file, and its mod folder (the part after "scripts", a file for a loose script)
+        let bits: Vec<&str> = m.split("defined at '").nth(1).unwrap_or("").split(['/', '\\']).collect();
+        let file = bits.last().and_then(|b| b.split(':').next()).filter(|b| !b.is_empty());
+        let other = bits.iter().rposition(|b| b.eq_ignore_ascii_case("scripts")).and_then(|i| bits.get(i + 1)).and_then(|o| o.split(':').next());
+        let path = || bits.iter().rposition(|b| ["r6", "red4ext"].iter().any(|r| b.eq_ignore_ascii_case(r))).map(|i| bits[i..bits.len() - 1].iter().copied().chain(file).collect::<Vec<_>>().join("/"));
+        match (file, other) {
+            (Some(o), Some(d)) if d.eq_ignore_ascii_case(folder) => format!("Part of it is installed twice ({f} repeats {o}): delete the extra copy."),
+            (Some(o), Some(_)) if o.eq_ignore_ascii_case(f) => format!("Part of it is installed twice ({f} repeats {}): delete the extra copy.", path().unwrap_or_else(|| o.into())),
+            (Some(o), Some(d)) => format!("It and {} both define the same name ({f}; {o}), so they can't be installed together: keep one of them.", d.trim_end_matches(".reds")),
+            _ if m.contains("pre-compiled") => format!("It defines a type the game's own scripts already have ({f}): it likely needs an update for this game version."),
+            _ => format!("It defines a name something else installed defines too ({f}): remove the extra copy, or the other mod that defines it."),
+        }
+    });
     if !mods.is_empty() { format!("It builds on {}, which no installed mod provides: install or put back the mod that does, or remove this one too.", list(&mods)) }
-    else if let Some((f, other)) = twice { format!("Part of it is installed twice ({f} repeats {other}): delete the extra copy.") }
+    else if let Some(t) = twice { t }
     else if !names.is_empty() {
         let top: Vec<String> = names.iter().take(3).map(|n| n.0.clone()).collect();
         format!("It uses {} that nothing installed defines, such as {}: a mod it needs is missing, another mod replaced its files, or it needs an update for this game version.",
@@ -599,8 +648,8 @@ fn last_launch(roots: &[&Path], exe: &str, framework: &dyn Fn(&str) -> bool, ent
                 last.errors.push(("redscript".into(), format!("Couldn't compile {}, so no script mod ran.", count(failed.len(), "mod"))));
             }
             for (folder, name, errs) in failed {
-                last.refused.push(Refused { folder, name, version: None, near: false,
-                    why: format!("redscript couldn't compile it at your last launch ({}), which stops every script mod. {}", last.when, cause(&errs)) });
+                let why = format!("redscript couldn't compile it at your last launch ({}), which stops every script mod. {}", last.when, cause(&name, &errs));
+                last.refused.push(Refused { folder, name, version: None, near: false, why });
             }
         }
     }
@@ -1709,17 +1758,24 @@ mod tests {
              e("UNRESOLVED_IMPORT", "Addon", "a.reds", "module 'Lib.Core' has no members or does not exist"), e("UNRESOLVED_IMPORT", "Addon", "a.reds", "module 'Lib.Core.Json' has no members or does not exist"),
              e("UNRESOLVED_REF", "Addon", "a.reds", "unresolved reference 'LibThing'"),
              e("SYM_REDEFINITION", "Twice", "Twice.Json_1.reds", "the name of this type conflicts with a type defined at 'D:\\Games\\Cyberpunk 2077\\r6\\scripts\\Twice\\Twice.Json.reds:7:1'"),
+             e("SYM_REDEFINITION", "Fine", "a.reds", "the name of this type conflicts with a type defined at 'D:\\Games\\Cyberpunk 2077\\r6\\scripts\\Rival\\types.reds:2:1'"),
              e("UNRESOLVED_TYPE", "Ext", "a.reds", "unresolved type 'TagEvent'"), e("UNRESOLVED_REF", "Ext", "a.reds", "unresolved reference 'ExtConfig'"),
              e("UNRESOLVED_REF", "Ext", "a.reds", "unresolved reference 'ExtConfig'"), e("UNRESOLVED_MEMBER", "Ext", "a.reds", "member 'changed' not found on 'IScriptable'")].concat());
         fs::write(root.join("r6/logs/redscript_rCURRENT.log"), &log).unwrap();
         let r = scan(&Manifest::parse(LIST).unwrap(), &root, &[], &NO_ENV).unwrap();
-        assert_eq!(r.last.as_ref().unwrap().errors, [("redscript".to_string(), "Couldn't compile 4 mods, so no script mod ran.".to_string())]);
+        assert_eq!(r.last.as_ref().unwrap().errors, [("redscript".to_string(), "Couldn't compile 5 mods, so no script mod ran.".to_string())]);
         let why = |n: &str| r.rows.iter().find(|x| x.name == n).map(|x| { assert!(x.status == Status::Red && x.nexus_id.is_none()); x.why.as_str() }).unwrap();
         assert!(why("ScriptMod").ends_with("2 errors such as \"no method with this name exists on the target type\": it likely needs an update for this game version."), "{}", why("ScriptMod"));
         assert!(why("Addon").contains("It builds on Lib.Core, which no installed mod provides"), "{}", why("Addon"));
         assert!(why("Twice").contains("installed twice (Twice.Json_1.reds repeats Twice.Json.reds)"), "{}", why("Twice"));
         assert!(why("Ext").contains("2 names that nothing installed defines, such as ExtConfig and TagEvent: a mod it needs is missing"), "{}", why("Ext"));
-        assert!(!r.rows.iter().any(|x| x.name == "Removed" || x.name == "Fine"));
+        assert!(why("Fine").contains("It and Rival both define the same name (a.reds; types.reds), so they can't be installed together"), "{}", why("Fine"));
+        assert!(!r.rows.iter().any(|x| x.name == "Removed"));
+        let pre = [("SYM_REDEFINITION", "a.reds", "the name of this type conflicts with a type defined in pre-compiled scripts")];
+        assert!(cause("Old", &pre).starts_with("It defines a type the game's own scripts already have (a.reds)"));
+        assert!(cause("Old", &[("SYM_REDEFINITION", "a.reds", "symbol with this name is already defined")]).starts_with("It defines a name something else installed defines too"));
+        let loose = [("SYM_REDEFINITION", "entBuilder.reds", "the name of this type conflicts with a type defined at 'F:\\Cyberpunk 2077\\r6\\scripts\\entBuilder.reds:1:1'")];
+        assert!(cause("WorldBuilder", &loose).starts_with("Part of it is installed twice (entBuilder.reds repeats r6/scripts/entBuilder.reds)"), "a loose copy of its own file, named where it is");
         fs::write(root.join("r6/logs/redscript_rCURRENT.log"), log.replace("03:28:", "02:28:")).unwrap();   // from before that launch
         assert!(scan(&Manifest::parse(LIST).unwrap(), &root, &[], &NO_ENV).unwrap().last.unwrap().errors.is_empty());
         assert_eq!(redscript_stamp("[WARN - Sat, 31 Oct 2026 23:59:01 +0100] x"), Some("20261031235901".into()));
@@ -1790,7 +1846,9 @@ mod tests {
             public class K { func Inner() {} }\nfunc Top() {}\n@wrapMethod(K) func Wrapped() {}\nenum E { A = 0 }\n");
         assert_eq!((r.module.as_deref(), &r.imports, &r.defs), (Some("A.B"), &vec!["X.Y".to_string(), "X".into()], &vec!["K".to_string(), "Top".into(), "E".into()]));
         assert!(r.names.contains("Inner") && !r.names.contains("V") && !r.names.contains("W"));
-        assert_eq!((r.lines, r.hooks), (vec![2, 3], vec![(Hook::Wrap, "K.Wrapped".to_string(), 11)]));
+        assert_eq!((r.lines, r.hooks), (vec![2, 3], vec![(Hook::Shadow, "K.Wrapped".to_string(), 11)]), "its body never calls wrappedMethod()");
+        let g = reds("@if(!ModuleExists(\"X\"))\nimport Y.*\n\npublic class Foo {}\nfunc Bar() {}\n@if(ModuleExists(\"A\")) @if(!ModuleExists(\"B\"))\npublic class Baz {}\n");
+        assert_eq!(g.defs, ["Foo", "Bar"], "a guarded import takes its guard; the second @if on a line counts");
 
         let list = format!("{LIST}\n[[mod]]\nname = \"Base\"\nnexus_id = 9\ndetect = [\"r6/scripts/Base\"]\nnotes = [{{ build = \"2.5\", text = \"t\", source = \"s\", date = \"d\" }}]\n");
         let code = [("r6/scripts/Base/core.reds", "module Base.Core\npublic class BaseThing {}\npublic func Helper() -> Int32 { return 1; }\n"),
