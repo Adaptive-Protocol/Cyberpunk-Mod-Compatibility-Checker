@@ -35,7 +35,7 @@ const ABOUT: &str = concat!("Cyberpunk Mod Compatibility Checker v", env!("CARGO
     The FOMOD installer format is the modding community's, as Mod Organizer 2 and Vortex implement it. It never installs, extracts, writes or runs anything.\n\n\
     Built with egui/eframe, rfd, serde, toml, sevenz-rust2, zip and quick-xml. Their licenses are in THIRD-PARTY-NOTICES.txt.\n\n\
     Started with --launch (from Steam's launch options), it starts the game after the check. On macOS it only reports: no file actions and no launch mode.\n\n\
-    The code was written by an AI assistant (Claude, made by Anthropic) at the maintainer's direction.");
+    The code and the Mac app's icon were made by an AI assistant (Claude, made by Anthropic) at the maintainer's direction.");
 const LAST_TIP: &str = "From the logs of the last time the game ran. They update the next time you launch it.";
 const REMOVE_TIP: &str = "Move it out of the game folder until it's updated, or delete it. You see every file first.";
 const REMOVE_INFO: &str = "Back up and remove moves the ticked items into _mod_backups in your game folder, keeping their folder paths, \

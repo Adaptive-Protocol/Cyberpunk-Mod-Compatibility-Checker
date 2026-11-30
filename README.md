@@ -217,7 +217,7 @@ Where the app's design and code come from:
 - **Mod archives and installers:** the [Pre-install check](#pre-install-check) reads `.7z` with [sevenz-rust2](https://github.com/hasenbanck/sevenz-rust2) and `.zip` with [zip](https://github.com/zip-rs/zip2), both pure Rust, so no C or C++ code goes into the app, and it parses FOMOD installers with [quick-xml](https://github.com/tafia/quick-xml). The FOMOD format itself is the modding community's, as Mod Organizer 2 and Vortex implement it.
 - **Compatibility list:** curated by the maintainer. The list for 2.5 was seeded from the maintainer's own updated 2.5 install and confirmed by a launch test on it.
 - **Libraries:** [egui/eframe](https://github.com/emilk/egui) draws the window, [rfd](https://github.com/PolyMeilex/rfd) opens the native file and folder picker, [serde](https://serde.rs) with [toml](https://github.com/toml-rs/toml) reads the lists and writes each backup's record, and sevenz-rust2, zip and quick-xml read a mod before it's installed. They and their dependencies all use permissive licenses (MIT, Apache-2.0, BSD, Zlib and similar). Each release includes `THIRD-PARTY-NOTICES.txt` with their full license texts.
-- **AI:** the code, tests, list format, agent and documentation were written by an AI assistant (Claude, made by Anthropic) at the maintainer's direction. On Nexus Mods the app is tagged AI-Generated Content.
+- **AI:** the code, tests, list format, agent and documentation, and the Mac app's icon, were made by an AI assistant (Claude, made by Anthropic) at the maintainer's direction. On Nexus Mods the app is tagged AI-Generated Content.
 
 The **About** menu in the app shows the same credits.
 
