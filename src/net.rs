@@ -445,7 +445,7 @@ pub fn net(mods: &mut [Mod], nl: &List, has: &dyn Fn(&str) -> bool, fw: &BTreeSe
     // a Candidate is checked against every mod, since one mod against the rest is cheap and its overlaps are the point
     let pair = |i: usize, j: usize| match cand { Some(c) => i == c || j == c, None => engine[i] && engine[j] || suite[i].is_some() && suite[i] == suite[j] };
     for i in (0..mods.len()).filter(|&i| cand.is_some() || engine[i] || suite[i].is_some()) { mods[i].facts.read_archives() }
-    overlaps(mods, &pair, &|i, j| cand.is_none_or(|c| i == c || j == c), &|i, j| patch[i] != patch[j], &mut n);
+    overlaps(mods, &pair, cand.is_none(), &|i, j| patch[i] != patch[j], &mut n);
     n
 }
 
@@ -458,16 +458,15 @@ fn reach(r: Reach) -> &'static str { if r == Reach::Engine { "engine-reaching" }
 
 /// The **Overlaps** between mods that `pair` says to compare: the same method replaced twice (a wrap that never calls
 /// the original counts as a replace), the same CET Override, the same record field set twice, the same game file in
-/// two archives, and (between any two mods `every` allows, since adding is no reach) the same method or field added to
-/// a class twice. A method one mod replaces and another wraps is a detail line under the replacing mod; two wraps chain
+/// two archives, and (between any two mods when `all`, since adding is no reach, else the pairs `pair` allows) the same
+/// method or field added to a class twice. A method one mod replaces and another wraps is a detail line under the replacing mod; two wraps chain
 /// safely and aren't shown. `meant` tells pairs whose shared archive files are by design, such as a core's camo add-on
 /// and the items it recolours.
-fn overlaps(mods: &[Mod], pair: &dyn Fn(usize, usize) -> bool, every: &dyn Fn(usize, usize) -> bool, meant: &dyn Fn(usize, usize) -> bool, n: &mut Net) {
+fn overlaps(mods: &[Mod], pair: &dyn Fn(usize, usize) -> bool, all: bool, meant: &dyn Fn(usize, usize) -> bool, n: &mut Net) {
     let mut by: BTreeMap<(usize, usize), Vec<String>> = BTreeMap::new();
     let mut detail: BTreeMap<usize, (Vec<String>, BTreeSet<usize>)> = BTreeMap::new();
     let mut targets: BTreeMap<&str, Vec<(usize, Hook, &Loc)>> = BTreeMap::new();
     for (i, m) in mods.iter().enumerate() { for (h, t, l) in &m.facts.hooks { targets.entry(t).or_default().push((i, *h, l)) } }
-    let cut = |i: usize| format!("{}'s wrap never calls the original, so it acts as a replace.", mods[i].name);
     for (t, v) in &targets {
         for (k, &(i, hi, li)) in v.iter().enumerate() {
             for &(j, hj, lj) in &v[k + 1..] {
@@ -486,8 +485,8 @@ fn overlaps(mods: &[Mod], pair: &dyn Fn(usize, usize) -> bool, every: &dyn Fn(us
                         format!("{} wraps {t} without ever calling the original ({ls}), so {}'s wrap of it ({lw}) is skipped whenever {}'s runs first.", mods[s].name, mods[w].name, mods[s].name)
                     }
                     _ => {
-                        let notes: Vec<String> = [(i, hi), (j, hj)].into_iter().filter(|x| x.1 == Hook::Shadow).map(|x| cut(x.0)).collect();
-                        format!("Both replace {t} ({li}; {lj}): only one of them takes effect.{}", notes.iter().map(|x| format!(" {x}")).collect::<String>())
+                        let notes: String = [(i, hi), (j, hj)].into_iter().filter(|x| x.1 == Hook::Shadow).map(|x| format!(" {}'s wrap never calls the original, so it acts as a replace.", mods[x.0].name)).collect();
+                        format!("Both replace {t} ({li}; {lj}): only one of them takes effect.{notes}")
                     }
                 };
                 by.entry((i.min(j), i.max(j))).or_default().push(line);
@@ -497,7 +496,7 @@ fn overlaps(mods: &[Mod], pair: &dyn Fn(usize, usize) -> bool, every: &dyn Fn(us
     let mut adds: BTreeMap<&str, Vec<(usize, &Loc)>> = BTreeMap::new();
     for (i, m) in mods.iter().enumerate() { for (a, l) in &m.facts.adds { adds.entry(a).or_default().push((i, l)) } }
     for (a, v) in &adds {
-        for (k, &(i, li)) in v.iter().enumerate() { for &(j, lj) in &v[k + 1..] { if i != j && every(i, j) {
+        for (k, &(i, li)) in v.iter().enumerate() { for &(j, lj) in &v[k + 1..] { if i != j && (all || pair(i, j)) {
             by.entry((i.min(j), i.max(j))).or_default().push(match a.split_once('(') {
                 Some((m, _)) => format!("Both add the method {m} ({li}; {lj}), which redscript warns might cause a runtime error."),
                 None => format!("Both add the field {a} ({li}; {lj}): only one of them takes effect."),
@@ -635,6 +634,8 @@ mod tests {
             m("Chain", |f| f.script("r6/scripts/Chain/w.reds", &s("@wrapMethod(A)\nfunc B() -> Bool { return wrappedMethod(); }\n"))),
             m("Swap", |f| f.script("r6/scripts/Swap/r.reds", &s("@replaceMethod(C)\nfunc D() {}\n"))),
             m("Ctor", |f| f.script("r6/scripts/Ctor/k.reds", &s("@wrapConstructor(C)\nfunc New() {}\n"))),
+            m("Cut2", |f| f.script("r6/scripts/Cut2/c.reds", &s("@wrapGlobal\nfunc G() {}\n"))),
+            m("Cut3", |f| f.script("r6/scripts/Cut3/c.reds", &s("@wrapGlobal\nfunc G() {}\n"))),
         ];
         assert_eq!(mods[0].facts.hooks.iter().map(|h| h.0).collect::<Vec<_>>(), [Hook::Shadow, Hook::Shadow]);
         assert_eq!(mods[3].facts.hooks[0].0, Hook::Wrap, "a constructor wrap has no wrappedMethod() to call");
@@ -642,7 +643,8 @@ mod tests {
         let lines: Vec<(&str, &str)> = n.overlaps.iter().flat_map(|r| r.lines.iter().map(|l| (r.title.as_str(), l.as_str()))).collect();
         assert_eq!(lines, [
             ("Cut and Chain", "Cut wraps A.B without ever calling the original (r6/scripts/Cut/c.reds line 1), so Chain's wrap of it (r6/scripts/Chain/w.reds line 1) is skipped whenever Cut's runs first."),
-            ("Cut and Swap", "Both replace C.D (r6/scripts/Cut/c.reds line 5; r6/scripts/Swap/r.reds line 1): only one of them takes effect. Cut's wrap never calls the original, so it acts as a replace.")]);
+            ("Cut and Swap", "Both replace C.D (r6/scripts/Cut/c.reds line 5; r6/scripts/Swap/r.reds line 1): only one of them takes effect. Cut's wrap never calls the original, so it acts as a replace."),
+            ("Cut2 and Cut3", "Both replace G (r6/scripts/Cut2/c.reds line 1; r6/scripts/Cut3/c.reds line 1): only one of them takes effect. Cut2's wrap never calls the original, so it acts as a replace. Cut3's wrap never calls the original, so it acts as a replace.")]);
     }
 
     #[test]
@@ -663,6 +665,8 @@ mod tests {
             "Both add the field Reaction.quiet (r6/scripts/Knives/k.reds line 3; r6/scripts/Other/o.reds line 3): only one of them takes effect.".into()] }],
             "Odd(Int32) and Odd(Float) are overloads, not the same method");
         assert!(n.breaks.is_empty());
+        let only = |c| net(&mut mods.clone(), &List::EMPTY, &|_| true, &BTreeSet::new(), false, Some(c)).overlaps.len();
+        assert_eq!((only(1), only(2)), (0, 1), "a Candidate is compared with every mod, and only with them");
     }
 
     #[test]

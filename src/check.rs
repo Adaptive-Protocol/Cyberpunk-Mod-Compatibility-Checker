@@ -314,7 +314,7 @@ pub fn reds(t: &str) -> Reds {
         } else { if b"{}@".contains(&b[i]) { toks.push((&code[i..=i], line)) } else if b[i] == b'\n' { line += 1 } i += 1 }
     }
     let word = |t: &str| !b"{}@".contains(&t.as_bytes()[0]);
-    let lines: Vec<&str> = code.lines().collect();
+    let from = |t: &str| &code[t.as_ptr() as usize - code.as_ptr() as usize..];     // the code from a token on
     // method: the next func wraps, replaces or adds a method; unless: the next definition is under @if(!ModuleExists(..))
     let (mut depth, mut method, mut hook, mut add, mut unless) = (0usize, false, None, None, false);
     for (k, &(t, at)) in toks.iter().enumerate() {
@@ -324,16 +324,15 @@ pub fn reds(t: &str) -> Reds {
             "}" => depth = depth.saturating_sub(1),
             "@" => {
                 method |= next.is_some_and(|a| ["Method", "Global", "Constructor", "Field"].into_iter().any(|s| a.ends_with(s)));
-                unless |= next == Some("if") && lines.get(at - 1).and_then(|l| l.split("@if").nth(1)).is_some_and(|g| g.trim_start_matches([' ', '(']).starts_with('!'));
+                unless |= next == Some("if") && from(toks[k + 1].0)[2..].trim_start_matches([' ', '(']).starts_with('!');
                 let class = || toks.get(k + 2).map(|n| n.0).filter(|n| word(n) && !["public", "private", "protected", "func", "cb", "final", "static"].contains(n));
                 hook = match next {
                     Some("replaceMethod" | "replaceGlobal") => Some((Hook::Replace, class(), at)),
                     Some("wrapMethod" | "wrapGlobal") => Some((Hook::Shadow, class(), at)),    // a Wrap once its body calls wrappedMethod()
                     Some("wrapConstructor") => Some((Hook::Wrap, class(), at)),
-                    Some("addMethod" | "addField") => None,     // adds its own: no hook on the game's
+                    Some(a @ ("addMethod" | "addField")) => { add = class().map(|c| (c, a == "addField", at)); None }    // adds its own: no hook on the game's
                     _ => hook,
                 };
-                if let Some(a @ ("addMethod" | "addField")) = next { add = class().map(|c| (c, a == "addField", at)) }
             }
             "class" | "struct" | "enum" => if !std::mem::take(&mut unless) { r.defs.extend(next.map(str::to_string)) },
             "func" | "let" | "var" if depth == 0 => {
@@ -343,14 +342,13 @@ pub fn reds(t: &str) -> Reds {
                     r.hooks.push((h, c.map_or_else(|| n.to_string(), |c| format!("{c}.{n}")), at));
                 }
                 if let (Some((c, field, at)), Some(n), false) = (a, next, guarded) {
-                    let rest = &code[toks[k + 1].0.as_ptr() as usize - code.as_ptr() as usize..];     // from the name on
-                    r.adds.push((if field { format!("{c}.{n}") } else { format!("{c}.{n}{}", params(rest)) }, at));
+                    r.adds.push((if field { format!("{c}.{n}") } else { format!("{c}.{n}{}", params(from(n))) }, at));
                 }
                 let native = toks[k.saturating_sub(3)..k].iter().any(|p| p.0 == "native" || p.0 == "importonly");   // declares the game's own
                 if t == "func" && !method && !native && !guarded { r.defs.extend(next.map(str::to_string)) }
                 method = false;
             }
-            "func" | "let" | "var" => unless = false,
+            "func" | "let" | "var" | "import" => unless = false,
             _ => {}
         }
     }
@@ -539,9 +537,11 @@ fn cause(folder: &str, errs: &[Fault]) -> String {
         // the other definition's path: its file, and its mod folder (the part after "scripts", a file for a loose script)
         let bits: Vec<&str> = m.split("defined at '").nth(1).unwrap_or("").split(['/', '\\']).collect();
         let file = bits.last().and_then(|b| b.split(':').next()).filter(|b| !b.is_empty());
-        let other = bits.iter().rposition(|b| b.eq_ignore_ascii_case("scripts")).and_then(|i| bits.get(i + 1)).map(|o| o.split(':').next().unwrap_or(o));
+        let other = bits.iter().rposition(|b| b.eq_ignore_ascii_case("scripts")).and_then(|i| bits.get(i + 1)).and_then(|o| o.split(':').next());
+        let path = || bits.iter().rposition(|b| ["r6", "red4ext"].iter().any(|r| b.eq_ignore_ascii_case(r))).map(|i| bits[i..bits.len() - 1].iter().copied().chain(file).collect::<Vec<_>>().join("/"));
         match (file, other) {
-            (Some(o), Some(d)) if o.eq_ignore_ascii_case(f) || d.eq_ignore_ascii_case(folder) => format!("Part of it is installed twice ({f} repeats {o}): delete the extra copy."),
+            (Some(o), Some(d)) if d.eq_ignore_ascii_case(folder) => format!("Part of it is installed twice ({f} repeats {o}): delete the extra copy."),
+            (Some(o), Some(_)) if o.eq_ignore_ascii_case(f) => format!("Part of it is installed twice ({f} repeats {}): delete the extra copy.", path().unwrap_or_else(|| o.into())),
             (Some(o), Some(d)) => format!("It and {} both define the same name ({f}; {o}), so they can't be installed together: keep one of them.", d.trim_end_matches(".reds")),
             _ if m.contains("pre-compiled") => format!("It defines a type the game's own scripts already have ({f}): it likely needs an update for this game version."),
             _ => format!("It defines a name something else installed defines too ({f}): remove the extra copy, or the other mod that defines it."),
@@ -1775,7 +1775,7 @@ mod tests {
         assert!(cause("Old", &pre).starts_with("It defines a type the game's own scripts already have (a.reds)"));
         assert!(cause("Old", &[("SYM_REDEFINITION", "a.reds", "symbol with this name is already defined")]).starts_with("It defines a name something else installed defines too"));
         let loose = [("SYM_REDEFINITION", "entBuilder.reds", "the name of this type conflicts with a type defined at 'F:\\Cyberpunk 2077\\r6\\scripts\\entBuilder.reds:1:1'")];
-        assert!(cause("WorldBuilder", &loose).starts_with("Part of it is installed twice (entBuilder.reds repeats entBuilder.reds)"), "a loose copy of its own file");
+        assert!(cause("WorldBuilder", &loose).starts_with("Part of it is installed twice (entBuilder.reds repeats r6/scripts/entBuilder.reds)"), "a loose copy of its own file, named where it is");
         fs::write(root.join("r6/logs/redscript_rCURRENT.log"), log.replace("03:28:", "02:28:")).unwrap();   // from before that launch
         assert!(scan(&Manifest::parse(LIST).unwrap(), &root, &[], &NO_ENV).unwrap().last.unwrap().errors.is_empty());
         assert_eq!(redscript_stamp("[WARN - Sat, 31 Oct 2026 23:59:01 +0100] x"), Some("20261031235901".into()));
@@ -1847,6 +1847,8 @@ mod tests {
         assert_eq!((r.module.as_deref(), &r.imports, &r.defs), (Some("A.B"), &vec!["X.Y".to_string(), "X".into()], &vec!["K".to_string(), "Top".into(), "E".into()]));
         assert!(r.names.contains("Inner") && !r.names.contains("V") && !r.names.contains("W"));
         assert_eq!((r.lines, r.hooks), (vec![2, 3], vec![(Hook::Shadow, "K.Wrapped".to_string(), 11)]), "its body never calls wrappedMethod()");
+        let g = reds("@if(!ModuleExists(\"X\"))\nimport Y.*\n\npublic class Foo {}\nfunc Bar() {}\n@if(ModuleExists(\"A\")) @if(!ModuleExists(\"B\"))\npublic class Baz {}\n");
+        assert_eq!(g.defs, ["Foo", "Bar"], "a guarded import takes its guard; the second @if on a line counts");
 
         let list = format!("{LIST}\n[[mod]]\nname = \"Base\"\nnexus_id = 9\ndetect = [\"r6/scripts/Base\"]\nnotes = [{{ build = \"2.5\", text = \"t\", source = \"s\", date = \"d\" }}]\n");
         let code = [("r6/scripts/Base/core.reds", "module Base.Core\npublic class BaseThing {}\npublic func Helper() -> Int32 { return 1; }\n"),

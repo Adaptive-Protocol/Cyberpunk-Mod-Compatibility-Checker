@@ -66,7 +66,7 @@ the maintainer's curated file for the **Framework Net**: each archive **Suite co
 _Avoid_: manifest v2, compat.toml 2
 
 **Overlap**:
-Two installed mods replacing the same game file or the same script method, or adding the same method or field to a class, so only one of them takes effect. A wrap that never calls the original counts as a replace. The **Framework Net** shows it as a neutral note naming both, and the winner where it can tell (for archives, the one earlier by name). When one mod replaces a method and another wraps it, both still run, so that is only a detail line inside the replacing mod's row. Two mods wrapping the same method chain safely and aren't shown. Never a verdict.
+Two installed mods replacing the same game file or the same script method, or adding the same method or field to a class, so only one of them takes effect. A wrap that never calls the original counts as a replace; next to another mod's wrap of the same method it's an Overlap too, since that wrap may never run. The **Framework Net** shows it as a neutral note naming both, and the winner where it can tell (for archives, the one earlier by name). When one mod replaces a method and another wraps it, both still run, so that is only a detail line inside the replacing mod's row. Two mods wrapping the same method chain safely and aren't shown. Never a verdict.
 _Avoid_: conflict, clash (a clash is a known break the **Compatibility manifest** names as a **Pattern**)
 
 **Pre-install check**:
