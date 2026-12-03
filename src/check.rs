@@ -233,7 +233,7 @@ pub fn ext(p: &Path, exts: &[&str]) -> bool { p.extension().is_some_and(|x| exts
 pub enum Hook { Replace, Wrap, Shadow }
 
 /// A redscript file's facts: the module it declares, the modules it has to import (not those under
-/// `@if(ModuleExists(..))`) with their lines, the classes and functions it defines, every name its code uses, the
+/// `@if(ModuleExists(..))`) with their lines, the classes and functions ("Name(Int32)") it defines, every name its code uses, the
 /// methods it replaces or wraps ("Class.Method", with the line), and the methods and fields it adds to classes
 /// ("Class.Method(Int32, Bool)" with the parameter types, which tell overloads apart, or "Class.field"). Definitions
 /// and hooks under `@if(!ModuleExists(..))` are left out: they stand in only when another mod is missing.
@@ -345,7 +345,7 @@ pub fn reds(t: &str) -> Reds {
                     r.adds.push((if field { format!("{c}.{n}") } else { format!("{c}.{n}{}", params(from(n))) }, at));
                 }
                 let native = toks[k.saturating_sub(3)..k].iter().any(|p| p.0 == "native" || p.0 == "importonly");   // declares the game's own
-                if t == "func" && !method && !native && !guarded { r.defs.extend(next.map(str::to_string)) }
+                if t == "func" && !method && !native && !guarded { r.defs.extend(next.map(|n| format!("{n}{}", params(from(n))))) }
                 method = false;
             }
             "func" | "let" | "var" | "import" => unless = false,
@@ -379,6 +379,9 @@ pub fn scripts(roots: &[&Path]) -> Vec<Script> {
     v
 }
 
+/// A definition's name without a function's parameter types: "Helper(Int32)" -> "Helper".
+fn bare(d: &str) -> &str { d.split('(').next().unwrap_or(d) }
+
 /// The add-ons that build on the entries in `gone` (root, entry), and then on those, each with the entry it builds on:
 /// entries whose scripts import a module only `gone` declares, or use a class or function `gone` defines in a module
 /// they import or add to. Left behind, redscript can't compile them, and that stops every script mod.
@@ -398,7 +401,7 @@ fn addons(idx: &[Script], mut gone: Vec<(usize, String)>) -> Vec<(usize, String,
             let base = s.imports.iter().filter_map(|p| module(&decl, p)).map(|m| (m, true)).chain(s.module.as_deref().map(|m| (m, false))).find_map(|(m, imported)| {
                 let theirs: Vec<&Script> = decl[m].iter().copied().filter(|o| out(o)).collect();
                 let all = imported && theirs.len() == decl[m].len();
-                theirs.into_iter().find(|o| all || o.defs.iter().any(|d| s.names.contains(d) && !s.defs.contains(d))).map(|o| o.unit.clone())
+                theirs.into_iter().find(|o| all || o.defs.iter().map(|d| bare(d)).any(|d| s.names.contains(d) && !s.defs.iter().any(|x| bare(x) == d))).map(|o| o.unit.clone())
             });
             if let Some(b) = base { new.push((s.root, s.unit.clone(), b)) }
         }
@@ -1100,7 +1103,10 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
         if !refused.iter().any(|x| x.folder == r.folder) { refused.push(r) }
     }
     // the Framework Net: cores, overlaps and the certain breaks among them
-    let have: BTreeSet<String> = m.framework.iter().filter(|e| e.detect.iter().any(|d| find(d).is_some())).map(|e| e.name.clone()).collect();
+    let mut have: BTreeSet<String> = m.framework.iter().filter(|e| e.detect.iter().any(|d| find(d).is_some())).map(|e| e.name.clone()).collect();
+    // redscript 1.0 can't compile a call that two same-signature functions match (0.5 runs the first): known by its message
+    let k = b"multiple functions or methods match";
+    if find("engine/tools/scc_lib.dll").and_then(|p| read(&p, 32 << 20)).is_some_and(|b| b.windows(k.len()).any(|w| w == k)) { have.insert("redscript 1.0".into()); }
     let mut mods = crate::net::mods(&roots, &entries, &index, &owner, &framework, &env.net);
     for x in &mut mods { x.version.clone_from(&meta[x.root].0) }
     let fw: BTreeSet<String> = index.iter().filter(|s| framework(&s.unit)).filter_map(|s| s.module.clone()).collect();
@@ -1844,11 +1850,11 @@ mod tests {
     fn addons_that_build_on_it() {
         let r = reds("\u{feff}module A.B // c\nimport X.Y.*\nimport X.{P, Q}\n@if(ModuleExists(\"Z\"))\n\nimport Z.*\n/* import W.* */\nlet s = \"import V.*\";\n\
             public class K { func Inner() {} }\nfunc Top() {}\n@wrapMethod(K) func Wrapped() {}\nenum E { A = 0 }\n");
-        assert_eq!((r.module.as_deref(), &r.imports, &r.defs), (Some("A.B"), &vec!["X.Y".to_string(), "X".into()], &vec!["K".to_string(), "Top".into(), "E".into()]));
+        assert_eq!((r.module.as_deref(), &r.imports, &r.defs), (Some("A.B"), &vec!["X.Y".to_string(), "X".into()], &vec!["K".to_string(), "Top()".into(), "E".into()]));
         assert!(r.names.contains("Inner") && !r.names.contains("V") && !r.names.contains("W"));
         assert_eq!((r.lines, r.hooks), (vec![2, 3], vec![(Hook::Shadow, "K.Wrapped".to_string(), 11)]), "its body never calls wrappedMethod()");
         let g = reds("@if(!ModuleExists(\"X\"))\nimport Y.*\n\npublic class Foo {}\nfunc Bar() {}\n@if(ModuleExists(\"A\")) @if(!ModuleExists(\"B\"))\npublic class Baz {}\n");
-        assert_eq!(g.defs, ["Foo", "Bar"], "a guarded import takes its guard; the second @if on a line counts");
+        assert_eq!(g.defs, ["Foo", "Bar()"], "a guarded import takes its guard; the second @if on a line counts");
 
         let list = format!("{LIST}\n[[mod]]\nname = \"Base\"\nnexus_id = 9\ndetect = [\"r6/scripts/Base\"]\nnotes = [{{ build = \"2.5\", text = \"t\", source = \"s\", date = \"d\" }}]\n");
         let code = [("r6/scripts/Base/core.reds", "module Base.Core\npublic class BaseThing {}\npublic func Helper() -> Int32 { return 1; }\n"),
