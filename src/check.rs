@@ -1104,7 +1104,7 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
     }
     // the Framework Net: cores, overlaps and the certain breaks among them
     let mut have: BTreeSet<String> = m.framework.iter().filter(|e| e.detect.iter().any(|d| find(d).is_some())).map(|e| e.name.clone()).collect();
-    // redscript 1.0 can't compile a call that two same-signature functions match (0.5 runs the first): known by its message
+    // redscript 1.0 (unreleased, previews only) can't compile a call two same-signature functions match; 0.5 runs the first
     let k = b"multiple functions or methods match";
     if find("engine/tools/scc_lib.dll").and_then(|p| read(&p, 32 << 20)).is_some_and(|b| b.windows(k.len()).any(|w| w == k)) { have.insert("redscript 1.0".into()); }
     let mut mods = crate::net::mods(&roots, &entries, &index, &owner, &framework, &env.net);
