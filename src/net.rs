@@ -408,9 +408,13 @@ pub fn net(mods: &mut [Mod], nl: &List, has: &dyn Fn(&str) -> bool, fw: &BTreeSe
             }
         }
     }
+    let mut same = vec![];      // one function (same parameter types) from two mods: redscript 0.5 runs the first; 1.0 (unreleased) refuses
     for (a, b, what) in twice {
+        let f = what.contains('(');
+        if f && !has("redscript 1.0") { same.push((a.min(b), a.max(b), format!("Both define the function {what}: redscript runs one of them for both mods, but the upcoming redscript 1.0 won't compile the pair."))); continue }
         n.breaks.push(Break { at: b, entry: mods[b].entries[0].clone(), name: mods[b].name.clone(), why: format!(
-            "It and {} both define {what}, so redscript can't compile them together, which stops every script mod. If one is an older copy of the other, remove it.", mods[a].name) });
+            "It and {} both define {}{what}, so redscript{} can't compile them together, which stops every script mod. If one is an older copy of the other, remove it.",
+            mods[a].name, if f { "the function " } else { "" }, if f { " 1.0" } else { "" }) });
     }
     // on a Mac, mods that need a framework it can't have (off a Mac, check.rs gives a missing framework one row of its own)
     for (i, m) in mods.iter().enumerate().take(if mac { usize::MAX } else { 0 }) {
@@ -446,6 +450,12 @@ pub fn net(mods: &mut [Mod], nl: &List, has: &dyn Fn(&str) -> bool, fw: &BTreeSe
     let pair = |i: usize, j: usize| match cand { Some(c) => i == c || j == c, None => engine[i] && engine[j] || suite[i].is_some() && suite[i] == suite[j] };
     for i in (0..mods.len()).filter(|&i| cand.is_some() || engine[i] || suite[i].is_some()) { mods[i].facts.read_archives() }
     overlaps(mods, &pair, cand.is_none(), &|i, j| patch[i] != patch[j], &mut n);
+    for (i, j, l) in same {
+        match n.overlaps.iter_mut().find(|r| r.mods == [i, j]) {
+            Some(r) => r.lines.push(l),
+            None => n.overlaps.push(Row { title: format!("{} and {}", mods[i].name, mods[j].name), lines: vec![l], mods: vec![i, j] }),
+        }
+    }
     n
 }
 
@@ -682,6 +692,27 @@ mod tests {
         assert!(n.cores.iter().any(|c| c.title == "DVCore2: script core, contained, 1 suite mod" && c.lines == ["Needed by Combat"]), "{:?}", n.cores);
         assert_eq!(n.breaks.len(), 1);
         assert!(n.breaks[0].name == "OldCopy" && n.breaks[0].why.starts_with("It and DVCore2 both define DigitalVixenCore.Hub"));
+    }
+
+    #[test]
+    fn one_function_from_two_mods() {
+        // Pre-2.0 Skill Checks and its companion Pre-2.0 Access Point Scaling (Nexus 17074, 17225) share this helper, outside any module
+        let helper = |c: &str, t: &str| crate::check::reds(&format!("public class {c} extends ScriptableSystem {{\n  private func OnAttach() -> Void {{ PrepRegisterListener(this); }}\n}}\n\
+            @if(ModuleExists(\"ModSettingsModule\"))\npublic func PrepRegisterListener(listener: ref<IScriptable>) {{\n  ModSettings.RegisterListenerToClass(listener);\n}}\n\
+            @if(!ModuleExists(\"ModSettingsModule\"))\npublic func PrepRegisterListener(listener: ref<IScriptable>) {{ }}\nfunc Odd(a: {t}) {{}}\n"));
+        let mods = vec![
+            m("Pre-2p0SkillChecks", |f| f.script("r6/scripts/Pre-2p0SkillChecks/Pre-2p0_Skill_Checks.reds", &helper("Pre2p0SkillChecksSettings", "Int32"))),
+            m("Pre-2p0AccessPointScaling", |f| f.script("r6/scripts/Pre-2p0AccessPointScaling/a.reds", &helper("Pre2p0AccessPointSettings", "Float"))),
+        ];
+        let run = |v1: bool| net(&mut mods.clone(), &List::EMPTY, &|f| v1 || f != "redscript 1.0", &BTreeSet::new(), false, None);
+        let n = run(false);
+        assert!(n.breaks.is_empty(), "redscript 0.5 compiles them: {:?}", n.breaks);
+        assert_eq!(n.overlaps.iter().map(|r| (r.title.as_str(), r.lines.clone())).collect::<Vec<_>>(), [("Pre-2p0SkillChecks and Pre-2p0AccessPointScaling",
+            vec!["Both define the function PrepRegisterListener(ref<IScriptable>): redscript runs one of them for both mods, but the upcoming redscript 1.0 won't compile the pair.".to_string()])],
+            "Odd(Int32) and Odd(Float) are overloads");
+        let n = run(true);
+        assert_eq!(n.breaks.len(), 1);
+        assert!(n.breaks[0].why.starts_with("It and Pre-2p0SkillChecks both define the function PrepRegisterListener(ref<IScriptable>), so redscript 1.0 can't"), "{}", n.breaks[0].why);
     }
 
     #[test]
