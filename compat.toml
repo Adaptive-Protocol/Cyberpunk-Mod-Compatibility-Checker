@@ -24,7 +24,7 @@
 # file types and still need checking against each mod page's requirements.
 
 schema = 1
-updated = "2026-11-11"
+updated = "2026-12-04"
 
 [[build]]
 game = "2.5"
@@ -109,6 +109,18 @@ name = "Equipment-EX"
 nexus_id = 6945
 detect = ["r6/scripts/EquipmentEx"]
 needs = ["redscript", "ArchiveXL", "TweakXL", "Codeware"]
+
+[[mod]]
+name = "WEAVE - Equipment-EX Extension"
+nexus_id = 28273
+detect = ["r6/scripts/WEAVE"]
+needs = ["RED4ext", "redscript", "ArchiveXL", "TweakXL", "Codeware", "Input Loader"]   # WEAVE 1.6.4 requirements; it also needs RedFunctions (pattern below)
+
+[[mod]]
+name = "Wardrobe UI Improvements"
+nexus_id = 36262
+detect = ["r6/scripts/WardrobeTabs"]
+needs = ["RED4ext", "redscript", "ArchiveXL", "TweakXL", "Codeware"]   # its README, 1.0.7
 
 [[mod]]
 name = "Appearance Menu Mod"
@@ -205,3 +217,14 @@ all = ["r6/scripts/NightCityAllies/UI/Hooks/DropdownHooks.reds"]
 text = "Files from an older Night City Allies: redscript can't compile them on 2.5, which stops every script mod. Delete the NightCityAllies folder in r6/scripts, then install the current version with its requirements."
 source = "maintainer's 2.5 install, redscript log"
 date = "2026-11-11"
+
+# 2026-12-03: WEAVE imports RedFunctions without a fallback. On the maintainer's 2.5 install it was missing and redscript
+# reported "module 'RedFunctions' has no members or does not exist" for WEAVE's files, which stopped every script mod.
+[[pattern]]
+name = "WEAVE without RedFunctions"
+nexus_id = 32312                              # RedFunctions, the missing requirement
+all = ["r6/scripts/WEAVE"]
+none = ["r6/scripts/RedFunctions"]
+text = "WEAVE needs RedFunctions: without it redscript can't compile WEAVE, which stops every script mod. Install RedFunctions."
+source = "maintainer's 2.5 install, redscript log; WEAVE 1.6.4 requirements"
+date = "2026-12-03"
