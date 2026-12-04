@@ -2,7 +2,7 @@
 //! and checks it against the installed mods. It never installs, extracts, writes or runs anything: an archive is read
 //! as a stream, and only the text files the checks read and each .archive's index are kept.
 
-use crate::check::{cmp_ver, count, list, marked, name, says, unit, walk, wild};
+use crate::check::{cmp_ver, count, file_says, list, marked, name, says, unit, walk, wild};
 use crate::net::{self, Installed, Mod, Reach, Row};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{self, Read};
@@ -435,14 +435,14 @@ pub fn precheck(inst: &Installed, nl: &net::List, c: &Candidate) -> Pre {
         p.breaks.push(b.why.replace(", or remove this one too.", " first."));
     }
     // the list's file-reading clashes: would its files leave one in place?
-    let got = |f: &str| placed.iter().find(|(d, _)| d.eq_ignore_ascii_case(f)).map(|x| x.1);
+    let got = |f: &str| placed.iter().find(|(d, _)| within(d, f)).map(|x| x.1);
     let brings = |x: &str| placed.iter().any(|(d, _)| within(d, x));
     for k in &inst.clashes {
         let on = |x: &String| match marked(x) {
             Some((f, want, t)) => match got(f) {
                 Some(Got::Text(b)) => says(b, t) == want,
                 Some(_) => false,
-                None => crate::check::resolve(&inst.game, f).filter(|p| p.is_file()).and_then(|p| crate::check::read(&p, 4096)).is_some_and(|b| says(&b, t) == want),
+                None => file_says(crate::check::resolve(&inst.game, f), want, t),
             },
             None => brings(x) || has_file(x),
         };
@@ -504,7 +504,7 @@ mod tests {
             fs::create_dir_all(game.join(f).parent().unwrap()).unwrap();
             fs::write(game.join(f), t).unwrap();
         }
-        let m = crate::check::Manifest::parse(&format!("schema = 1\nupdated = \"d\"\n[[pattern]]\nname = \"P\"\nall = [\"r6/scripts/W\", \"r6/scripts/EquipmentEx/Ex_Api*.reds\", \"{ex}|!W.E.A.V.E.\"]\n\
+        let m = crate::check::Manifest::parse(&format!("schema = 1\nupdated = \"d\"\n[[pattern]]\nname = \"P\"\nall = [\"r6/scripts/W\", \"r6/scripts/EquipmentEx/Ex_Api*.reds\", \"r6/scripts/Equipment*\\\\Ex.reds|!W.E.A.V.E.\"]\n\
             text = \"Install W again.\"\nsource = \"s\"\ndate = \"d\"\n[[pattern]]\nname = \"Q\"\nall = [\"{ex}|W.E.A.V.E.\"]\nnone = [\"r6/scripts/W\"]\ntext = \"Install Ex again.\"\nsource = \"s\"\ndate = \"d\"\n")).unwrap();
         let inst = Installed { game: game.clone(), clashes: m.pattern, ..Default::default() };
         let pre = |files: &[(&str, &str)]| precheck(&inst, &net::List::EMPTY, &Candidate { name: "C".into(), files: files.iter().map(|(f, t)| (f.to_string(), Got::Text(t.as_bytes().to_vec()))).collect(), ..Default::default() })

@@ -148,6 +148,8 @@ pub fn marked(p: &str) -> Option<(&str, bool, &str)> {
 
 /// Do a file's first lines (its first 4 KB) hold `text`, in any case?
 pub fn says(head: &[u8], text: &str) -> bool { String::from_utf8_lossy(&head[..head.len().min(4096)]).to_lowercase().contains(&text.to_lowercase()) }
+/// Is `p` a file whose first lines hold `text` (`want`), or don't?
+pub fn file_says(p: Option<PathBuf>, want: bool, text: &str) -> bool { p.filter(|p| p.is_file()).and_then(|p| read(&p, 4096)).is_some_and(|b| says(&b, text) == want) }
 
 /// When an .archive's copies of the files in `want` were packed (FILETIME), from its file index; nothing is unpacked.
 /// The index sits where the header's u64 at byte 8 points: 28 bytes with the file count at 16, then 56 bytes per file,
@@ -1079,7 +1081,7 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
     let roots: Vec<&Path> = mo2.iter().map(PathBuf::as_path).chain([game]).collect();
     let find = |rel: &str| roots.iter().find_map(|r| resolve(r, rel));
     let there = |x: &str| match marked(x) {                         // a pattern path: installed, or a file whose first lines hold the text (or don't)
-        Some((f, want, t)) => find(f).filter(|p| p.is_file()).and_then(|p| read(&p, 4096)).is_some_and(|b| says(&b, t) == want),
+        Some((f, want, t)) => file_says(find(f), want, t),
         None => find(x).is_some(),
     };
     let meta: Vec<(Option<String>, Option<u32>)> = roots.iter().map(|r| if *r == game { (None, None) } else { crate::locate::mo2_meta(r) }).collect();
@@ -1089,7 +1091,7 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
     // plus (with `kin`) entries elsewhere that share its name, such as a plugin's scripts. Frameworks are never included.
     let entries: Vec<Vec<String>> = roots.iter().map(|r| MOD_DIRS.iter().chain(&["bin/x64/plugins"]).filter_map(|d| resolve(r, d))
         .flat_map(|d| files(&d)).filter_map(|p| p.strip_prefix(r).ok().map(|x| x.to_string_lossy().replace('\\', "/")))
-        .filter(|rel| unit(rel).as_deref() == Some(rel.as_str())).collect()).collect();
+        .filter(|rel| whole(rel)).collect()).collect();
     // A framework's entries, and its other entries by name (such as r6/scripts/Audioware), even when a newer list leaves it out
     let protect: Vec<String> = m.framework.iter().chain(&BUILT.framework).flat_map(|e| e.detect.iter().chain(&e.parts)).filter_map(|d| unit(d)).collect();
     let framework = |u: &str| protect.iter().any(|p| wild(p, u) || wild(&key(p), &key(u)));
@@ -1126,9 +1128,16 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
             }
         }
         let taken: Vec<String> = found.iter().filter(|f| f.0 == g && owner(&f.1).is_none()).map(|f| f.1.clone()).collect();
-        for (_, files) in strays.iter().filter(|(with, _)| taken.iter().any(|u| with.iter().any(|w| wild(w, u)))) {
-            let file = |s: &&String| resolve(game, s).filter(|p| p.symlink_metadata().is_ok_and(|m| m.is_file()))?.strip_prefix(game).ok().map(|x| x.to_string_lossy().replace('\\', "/"));
-            found.extend(files.iter().filter_map(file).filter(|f| !unit(f).is_some_and(|u| framework(&u) || owner(&u).is_some())).map(|f| (g, f, Part::Stray)));
+        for (_, single) in strays.iter().filter(|(with, _)| taken.iter().any(|u| with.iter().any(|w| wild(w, u)))) {
+            let file = |s: &&String| {                              // every file its name matches, in an entry the scan listed
+                let (d, n) = s.rsplit_once('/')?;
+                let mut v: Vec<String> = files(&resolve(game, d)?).filter(|p| wild(n, &name(p)) && p.symlink_metadata().is_ok_and(|m| m.is_file()))
+                    .filter_map(|p| Some(p.strip_prefix(game).ok()?.to_string_lossy().replace('\\', "/"))).collect();
+                v.sort();
+                Some(v)
+            };
+            found.extend(single.iter().filter_map(file).flatten().filter(|f| unit(f).is_none_or(|u| entries[g].iter().any(|e| e.eq_ignore_ascii_case(&u)) && !framework(&u) && owner(&u).is_none()))
+                .map(|f| (g, f, Part::Stray)));
         }
         let (mut here, mut mo2, mut vtx): (Vec<(String, Part)>, Vec<String>, Vec<String>) = (vec![], vec![], vec![]);
         for (r, u, part) in found {
@@ -1230,8 +1239,7 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
     }
     for r in refused.iter().filter(|r| !claimed.contains(&r.folder)) {   // unlisted mods the last launch shows broken
         // a file inside a mod is left to the player, and so is a name with a `*`, which would match other mods too
-        let whole = unit(&r.folder).as_deref() == Some(r.folder.as_str()) && !r.folder.contains('*');
-        let (remove, mo2, vortex) = if whole { pieces(std::slice::from_ref(&r.folder), if r.near { Kin::Beside } else { Kin::Any }) } else { (vec![], vec![], vec![]) };
+        let (remove, mo2, vortex) = if whole(&r.folder) && !r.folder.contains('*') { pieces(std::slice::from_ref(&r.folder), if r.near { Kin::Beside } else { Kin::Any }) } else { (vec![], vec![], vec![]) };
         let (v, id) = meta_of(&r.folder);
         rows.push(Row { name: r.name.clone(), nexus_id: id, version: r.version.clone().or(v), status: Red, why: r.why.clone(), notes: vec![], remove, mo2, vortex });
     }
@@ -1949,7 +1957,7 @@ mod tests {
             text = \"t\"\nsource = \"s\"\ndate = \"d\"\n\
             [[pattern]]\nname = \"W's script without W\"\nall = [\"{ex}|w.e.a.v.e.\"]\nnone = [\"r6/scripts/W\"]\ntext = \"t\"\nsource = \"s\"\ndate = \"d\"\n");
         let m = Manifest::parse(&list).unwrap();
-        let (w, marker, rest) = ("r6/scripts/W/w.reds", "r6/scripts/EquipmentEx/Ex_Api1_6_3.reds", [("red4ext/RED4ext.dll", Some([1, 31, 0, 0])), ("red4ext/plugins/ArchiveXL/ArchiveXL.dll", None),
+        let (w, marker, newer, rest) = ("r6/scripts/W/w.reds", "r6/scripts/EquipmentEx/Ex_Api1_6_3.reds", "r6/scripts/EquipmentEx/Ex_Api1_7_0.reds", [("red4ext/RED4ext.dll", Some([1, 31, 0, 0])), ("red4ext/plugins/ArchiveXL/ArchiveXL.dll", None),
             ("red4ext/plugins/ArchiveXL/keep.txt", None), ("archive/pc/mod/W.archive", None), ("r6/storages/Cfg/W.card.json", None), ("r6/storages/Cfg/other.json", None)]);
         let (orig, copy) = ("// EquipmentEx 1.3.3\nmodule EquipmentEx\n", "// ====\n// W.E.A.V.E. - Wardrobe\n// Module: EquipmentEx Core (Modified)\nmodule EquipmentEx\n");
         let go = |name: &str, files: &[&str], script: &str| {
@@ -1958,12 +1966,12 @@ mod tests {
             scan(&m, &root, &[], &NO_ENV).unwrap()
         };
         let row = |r: &Report, n: &str| r.rows.iter().position(|x| x.name == n);
-        let strays = [("r6/scripts/EquipmentEx/Ex_Api1_6_3.reds".to_string(), Part::Stray), ("r6/storages/Cfg/W.card.json".into(), Part::Stray)];
+        let strays = [(marker.to_string(), Part::Stray), (newer.into(), Part::Stray), ("r6/storages/Cfg/W.card.json".into(), Part::Stray)];
 
-        let r = go("reads-original", &[w, marker], orig);                                   // W's folder with the other mod's own script
+        let r = go("reads-original", &[w, marker, newer], orig);                                  // W's folder with the other mod's own script
         let p = &r.rows[row(&r, "W without its script").unwrap()];
         assert_eq!(p.remove, [&[("archive/pc/mod/W.archive".to_string(), Part::Own), ("r6/scripts/W".into(), Part::Own)][..], &strays[..]].concat(),
-                   "its entries, then its single files elsewhere; never a framework's file or the folder a stray sits in");
+                   "its entries, then its single files elsewhere, each one a `*` matches; never a framework's file or the folder a stray sits in");
         assert_eq!(r.rows[row(&r, "W").unwrap()].remove[2..], strays, "whichever row removes W's entries offers its strays");
         assert!(r.rows[row(&r, "Equipment-EX").unwrap()].remove.iter().all(|x| x.1 != Part::Stray) && row(&r, "W's script without W").is_none());
         assert!(text(&r, "", "").contains("r6/storages/Cfg/W.card.json (single file)"));

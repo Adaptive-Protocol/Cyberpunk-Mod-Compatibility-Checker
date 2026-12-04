@@ -21,7 +21,8 @@
 #             when they hold the text, and "r6/scripts/X/x.reds|!text" when the file exists and they don't. It tells one mod's
 #             version of a file from another's at the same path. Versions before 2.1.0 see no such file, so to them such a
 #             pattern never matches; that's why `|` isn't allowed in `none` or `remove`. Such a pattern is also checked in
-#             the pre-install check, against what the dropped mod would install.
+#             the pre-install check, against what the dropped mod would install. That check reads the dropped mod's own copy
+#             only of .reds, .yaml, .yml, .tweak, .lua and .xl files; any other file is judged by the installed one.
 #             In such a pattern only, `remove` may also name single files the mod keeps inside another mod's folder or in
 #             r6/storages (strays). They're offered with the pattern's own entries, whichever row removes those.
 # Paths may use * within a name, e.g. "archive/pc/mod/OldMod-*.archive".

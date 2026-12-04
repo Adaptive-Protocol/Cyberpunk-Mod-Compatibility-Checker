@@ -7,7 +7,7 @@
 //! Only whole mod entries inside the game folder qualify (see check::unit), and a mod's Strays: single files it keeps
 //! in another mod's entry or in r6/storages (see check::stray). The game's own files never do, and nothing is moved
 //! or deleted through a link or junction to another folder.
-use crate::check::{stray, whole};
+use crate::check::{stray, unit, whole};
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::{Path, PathBuf}, time::SystemTime};
 
@@ -67,7 +67,8 @@ fn direct(root: &Path, p: &str) -> Result<(), String> {
 }
 
 /// `paths` under `root` after checking each is plain, is reached through plain folders, and exists there (or, with
-/// `fresh`, doesn't). A Stray has to be a file: a folder inside another mod's entry is never taken.
+/// `fresh`, doesn't). A Stray has to be a file: a folder inside another mod's entry is never taken. With `fresh`, the
+/// entry a Stray goes into has to be there, so a restore never leaves one alone in a folder its mod can't come back to.
 fn checked(root: &Path, paths: &[String], fresh: bool) -> Result<Vec<PathBuf>, String> {
     paths.iter().map(|p| {
         if !plain(p) { return Err(format!("{p} isn't a mod folder or file this app may change.")) }
@@ -76,6 +77,7 @@ fn checked(root: &Path, paths: &[String], fresh: bool) -> Result<Vec<PathBuf>, S
             (Err(e), _) if e.kind() != io::ErrorKind::NotFound => Err(format!("Couldn't check {p}: {e}.")),   // not taken as absent
             (Err(_), false) => Err(format!("{p} wasn't found.")),
             (Ok(_), true) => Err(format!("{p} is installed again. If that's an update, delete this backup instead.")),
+            (Err(_), true) if unit(p).is_some_and(|u| u.len() < p.len() && !root.join(u).is_dir()) => Err(format!("{p} is a single file inside another mod's folder, which isn't there. Restore or install that mod first.")),
             (Ok(m), false) if stray(p) && !m.is_file() => Err(format!("{p} isn't a single file, so the app won't move it.")),
             _ => Ok(root.join(p)),
         }
@@ -136,7 +138,7 @@ fn owned(game: &Path, b: &Backup) -> Result<(), String> {
 /// Back up and remove: moves `paths` into a new backup folder. Returns that folder.
 pub fn backup(game: &Path, name: &str, why: &str, paths: &[String]) -> Result<PathBuf, String> {
     let low: Vec<String> = paths.iter().map(|p| p.to_lowercase() + "/").collect();     // a Stray inside an entry that goes too goes with it
-    let paths = &paths.iter().zip(&low).filter(|(_, p)| !low.iter().any(|q| q.len() < p.len() && p.starts_with(q.as_str()))).map(|x| x.0.clone()).collect::<Vec<_>>()[..];
+    let paths = &paths.iter().zip(&low).filter(|(o, p)| !plain(o) || !low.iter().any(|q| q.len() < p.len() && p.starts_with(q.as_str()))).map(|x| x.0.clone()).collect::<Vec<_>>()[..];
     let from = checked(game, paths, false)?;
     let (root, date) = (home(game)?, today());                // once, so the folder and backup.toml agree across midnight
     let base = format!("{date} {}", safe(name));
@@ -215,6 +217,14 @@ mod tests {
                          ("r6/config/x.json", "may change"), ("bin/x64/version.dll", "may change"), ("archive/pc/content/a.archive", "may change")] {
             assert!(backup(&g, "x", "", &[p.to_string()]).unwrap_err().contains(why), "{p}");
         }
+        // a path inside another is still checked, so Delete can't be handed one that leads elsewhere
+        assert!(delete(&g, "x", "", &["r6/scripts/Ex/../../../r6".into(), "r6/scripts/Ex".into()]).unwrap_err().contains("may change") && g.join("r6/scripts/Ex").is_dir());
+        // a stray doesn't come back before the entry it sits in
+        let (alone, host) = (backup(&g, "W", "", &paths[1..2]).unwrap(), backup(&g, "Ex", "", &["r6/scripts/Ex".into()]).unwrap());
+        let of = |d: &Path| list(&g).into_iter().find(|b| b.dir == d).unwrap();
+        assert!(restore(&g, &of(&alone)).unwrap_err().contains("first") && !g.join("r6/scripts/Ex").exists());
+        restore(&g, &of(&host)).unwrap();
+        restore(&g, &of(&alone)).unwrap();
         // a stray inside an entry that goes too goes with it, and comes back with it
         let both: Vec<String> = ["r6/scripts/Ex/W_marker.reds", "r6/scripts/Ex"].map(String::from).to_vec();
         let dir = backup(&g, "Ex", "why", &both).unwrap();
