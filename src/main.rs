@@ -339,6 +339,7 @@ impl App {
                             Part::Kin => { ui.weak("same name").on_hover_text("Found elsewhere under the same name, so likely part of this mod"); }
                             Part::Uses(b) => { ui.weak(format!("builds on {b}")).on_hover_text(format!("Part of a mod whose scripts use {b}'s code. \
                                 Left in place without {b}, redscript can't compile it, and that stops every script mod.")); }
+                            Part::Stray => { ui.weak("single file").on_hover_text("One file this mod keeps in another mod's folder or in r6/storages. Only this file is moved."); }
                         }
                     });
                 }

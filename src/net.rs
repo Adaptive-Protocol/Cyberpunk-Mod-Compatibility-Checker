@@ -290,6 +290,7 @@ pub struct Break { pub at: usize, pub entry: String, pub name: String, pub why: 
 pub struct Installed {
     pub mods: Vec<Mod>, pub fw: BTreeSet<String>, pub has: BTreeSet<String>, pub frameworks: Vec<(String, Vec<String>)>,
     pub mac: bool, pub game: PathBuf, pub game_files: std::sync::OnceLock<BTreeSet<u64>>, pub read: std::sync::OnceLock<Vec<Mod>>,
+    pub clashes: Vec<crate::check::Pattern>,    // the list's file-reading patterns for this game build
 }
 
 #[derive(Debug, Default)]

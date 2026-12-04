@@ -109,7 +109,7 @@ The Net's data (the archive cores and their versions) lives in [`net.toml`](net.
 
 - Nothing is installed, extracted, written or run. The archive is read in memory, and the mod's files stay where they are.
 - The result opens with **Will break: N** or **No certain breaks found**, plus the number of notes. It never calls a mod safe: what two mods do once the game is running can't be seen before launch.
-- Each finding names the file and line inside the mod: a module it needs that nothing provides, a core older than it asks for, a framework you don't have, and the mods it would overlap with.
+- Each finding names the file and line inside the mod: a module it needs that nothing provides, a core older than it asks for, a framework you don't have, a known clash its files would set off (an Equipment-EX update over WEAVE's version of its script, say), and the mods it would overlap with.
 - If the mod has a **FOMOD installer**, its options are shown ticked the way the installer would have them, and only the ticked files are checked. Change them and the check runs again.
 - Each mod's last result is kept in the app's own settings. If that mod later turns red, its row says what the check found and when.
 
@@ -123,7 +123,7 @@ It isn't notarized by Apple, so macOS asks before it runs the first time: open *
 
 ## Backing up and removing a mod
 
-Red mods have a **Remove…** button, and **Remove all…** takes every removable red mod at once. Close the game first. The window lists every folder and file the mod has in your mod folders, including ones with the same name in other mod folders (marked "same name"). For a single file left from an older version, only the files beside it with its name are listed, never the current version of the mod. A file inside another mod's folder can't be removed by the app, so its row says which file to move out by hand. It also lists the mods whose scripts build on it, with their files (marked "builds on …"): without it, redscript can't compile them, and that stops every script mod. If one of them is in Mod Organizer 2, the window says to untick it there. Untick any you want to keep, then choose:
+Red mods have a **Remove…** button, and **Remove all…** takes every removable red mod at once. Close the game first. The window lists every folder and file the mod has in your mod folders, including ones with the same name in other mod folders (marked "same name"). For a single file left from an older version, only the files beside it with its name are listed, never the current version of the mod. A file inside another mod's folder can't be removed by the app, so its row says which file to move out by hand. The one exception is a file the compatibility list names as part of the mod being removed, such as the marker WEAVE keeps in Equipment-EX's folder: it's listed as a "single file", and only that file is moved. It also lists the mods whose scripts build on it, with their files (marked "builds on …"): without it, redscript can't compile them, and that stops every script mod. If one of them is in Mod Organizer 2, the window says to untick it there. Untick any you want to keep, then choose:
 
 - **Back up and remove** moves them into `_mod_backups/<date> <mod>/` in your game folder, keeping their folder paths, with a `backup.toml` that records what was moved and why. Nothing is deleted. The move stays on the same drive, and if any part fails, everything already moved is put back.
 - **Delete permanently…** asks a second time, then deletes them for good.

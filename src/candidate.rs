@@ -2,7 +2,7 @@
 //! and checks it against the installed mods. It never installs, extracts, writes or runs anything: an archive is read
 //! as a stream, and only the text files the checks read and each .archive's index are kept.
 
-use crate::check::{cmp_ver, count, list, name, unit, walk, wild};
+use crate::check::{cmp_ver, count, list, marked, name, says, unit, walk, wild};
 use crate::net::{self, Installed, Mod, Reach, Row};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{self, Read};
@@ -358,6 +358,12 @@ pub fn place<'a>(c: &'a Candidate, has: &dyn Fn(&str) -> bool) -> (Vec<(String, 
     (out, lost, if roots.len() > 1 { roots.into_iter().map(|r| if r.is_empty() { "the top folder".into() } else { r }).collect() } else { vec![] })
 }
 
+/// Is `file` the pattern path `pat`, or inside it? `*` matches within a name.
+fn within(file: &str, pat: &str) -> bool {
+    let (f, p): (Vec<&str>, Vec<&str>) = (file.split('/').collect(), pat.split(['/', '\\']).collect());
+    f.len() >= p.len() && p.iter().zip(&f).all(|(p, f)| wild(p, f))
+}
+
 /// A group's rule in words, for the option list.
 pub fn rule(k: Kind) -> &'static str {
     match k { Kind::One => "pick one", Kind::AtMostOne => "at most one", Kind::AtLeastOne => "at least one", Kind::All => "all of them", Kind::Any => "any" }
@@ -428,6 +434,21 @@ pub fn precheck(inst: &Installed, nl: &net::List, c: &Candidate) -> Pre {
     for b in n.breaks.iter().filter(|b| b.at == ci && !cm.facts.uses.iter().any(|f| b.why == format!("It needs {f}, which isn't installed."))) {
         p.breaks.push(b.why.replace(", or remove this one too.", " first."));
     }
+    // the list's file-reading clashes: would its files leave one in place?
+    let got = |f: &str| placed.iter().find(|(d, _)| d.eq_ignore_ascii_case(f)).map(|x| x.1);
+    let brings = |x: &str| placed.iter().any(|(d, _)| within(d, x));
+    for k in &inst.clashes {
+        let on = |x: &String| match marked(x) {
+            Some((f, want, t)) => match got(f) {
+                Some(Got::Text(b)) => says(b, t) == want,
+                Some(_) => false,
+                None => crate::check::resolve(&inst.game, f).filter(|p| p.is_file()).and_then(|p| crate::check::read(&p, 4096)).is_some_and(|b| says(&b, t) == want),
+            },
+            None => brings(x) || has_file(x),
+        };
+        let touches = k.all.iter().any(|x| marked(x).map_or_else(|| brings(x), |m| got(m.0).is_some()));
+        if touches && k.all.iter().all(on) && !k.none.iter().any(|x| brings(x) || has_file(x)) { p.breaks.push(format!("Once it's installed: {} ({}, {})", k.text, k.source, k.date)) }
+    }
     // notes
     if !old.is_empty() { p.notes.push(format!("It replaces your installed {}, so it was checked in place of {}.", list(&old.iter().map(|m| m.name.clone()).collect::<Vec<_>>()), if old.len() == 1 { "it" } else { "them" })) }
     for r in &n.overlaps { if let Some(&o) = r.mods.iter().find(|&&i| i != ci) { p.notes.extend(r.lines.iter().map(|l| format!("With {}: {l}", mods[o].name))) } }
@@ -473,6 +494,30 @@ pub fn text(c: &Candidate, p: &Pre) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clashes_that_read_a_file() {
+        let game = std::env::temp_dir().join(format!("ccc-pre-clash-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&game);
+        let (ex, copy) = ("r6/scripts/EquipmentEx/Ex.reds", "// W.E.A.V.E.\nmodule EquipmentEx\n");
+        for (f, t) in [("r6/scripts/W/w.reds", "module W\n"), ("r6/scripts/EquipmentEx/Ex_Api1.reds", "module EquipmentEx.Api1\n"), (ex, copy)] {
+            fs::create_dir_all(game.join(f).parent().unwrap()).unwrap();
+            fs::write(game.join(f), t).unwrap();
+        }
+        let m = crate::check::Manifest::parse(&format!("schema = 1\nupdated = \"d\"\n[[pattern]]\nname = \"P\"\nall = [\"r6/scripts/W\", \"r6/scripts/EquipmentEx/Ex_Api*.reds\", \"{ex}|!W.E.A.V.E.\"]\n\
+            text = \"Install W again.\"\nsource = \"s\"\ndate = \"d\"\n[[pattern]]\nname = \"Q\"\nall = [\"{ex}|W.E.A.V.E.\"]\nnone = [\"r6/scripts/W\"]\ntext = \"Install Ex again.\"\nsource = \"s\"\ndate = \"d\"\n")).unwrap();
+        let inst = Installed { game: game.clone(), clashes: m.pattern, ..Default::default() };
+        let pre = |files: &[(&str, &str)]| precheck(&inst, &net::List::EMPTY, &Candidate { name: "C".into(), files: files.iter().map(|(f, t)| (f.to_string(), Got::Text(t.as_bytes().to_vec()))).collect(), ..Default::default() })
+            .breaks.into_iter().filter(|l| l.starts_with("Once it's installed")).collect::<Vec<_>>();
+        let hit = |b: &[String], t: &str| b.iter().any(|l| *l == format!("Once it's installed: {t} (s, d)"));
+        assert!(hit(&pre(&[(ex, "// EquipmentEx 1.3.3\nmodule EquipmentEx\n")]), "Install W again."), "the other mod's update over W's copy");
+        assert!(pre(&[("Mod 1.0/r6/scripts/EquipmentEx/ex.reds", copy), ("Mod 1.0/r6/scripts/W/w.reds", "module W\n")]).is_empty(), "W itself, with its copy");
+        assert!(pre(&[("r6/scripts/Other/o.reds", "module Other\n")]).is_empty(), "a mod that touches none of a clash's files isn't blamed for it");
+        fs::remove_dir_all(game.join("r6/scripts/W")).unwrap();
+        assert!(pre(&[(ex, "// EquipmentEx 1.3.3\nmodule EquipmentEx\n")]).is_empty() && hit(&pre(&[(ex, copy)]), "Install Ex again."));
+        assert!(pre(&[(ex, copy), ("r6/scripts/W/w.reds", "module W\n")]).is_empty(), "W's copy arriving with W's folder");
+        let _ = fs::remove_dir_all(&game);
+    }
 
     #[test]
     fn nexus_names() {

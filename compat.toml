@@ -17,6 +17,13 @@
 #             A path through a mod .archive names a game file inside it, e.g. "archive/pc/mod/*.archive/base/sound/event/eventsmetadata.json":
 #             each archive whose copy is older than the game's own (from the archives' file indexes) gets its own row, which offers
 #             that archive. Versions before 1.4.0 can't look inside archives, so to them such a pattern never matches.
+#             A path in `all` with a `|` reads a file's first lines (its first 4 KB, any case): "r6/scripts/X/x.reds|text" is there
+#             when they hold the text, and "r6/scripts/X/x.reds|!text" when the file exists and they don't. It tells one mod's
+#             version of a file from another's at the same path. Versions before 2.1.0 see no such file, so to them such a
+#             pattern never matches; that's why `|` isn't allowed in `none` or `remove`. Such a pattern is also checked in
+#             the pre-install check, against what the dropped mod would install.
+#             In such a pattern only, `remove` may also name single files the mod keeps inside another mod's folder or in
+#             r6/storages (strays). They're offered with the pattern's own entries, whichever row removes those.
 # Paths may use * within a name, e.g. "archive/pc/mod/OldMod-*.archive".
 #
 # 2026-11-04: seeded from the maintainer's updated 2.5 install, and confirmed by a launch test on it. `min` values are the installed versions
@@ -228,3 +235,31 @@ none = ["r6/scripts/RedFunctions"]
 text = "WEAVE needs RedFunctions: without it redscript can't compile WEAVE, which stops every script mod. Install RedFunctions."
 source = "maintainer's 2.5 install, redscript log; WEAVE 1.6.4 requirements"
 date = "2026-12-03"
+
+# 2026-12-04: WEAVE 1.6.3 and 1.6.4 install their own rewrite of Equipment-EX's r6/scripts/EquipmentEx/EquipmentEx.reds (it opens
+# with a "W.E.A.V.E." header), plus the marker EquipmentEx_Api1_6_3.reds. On the maintainer's 2.5 install an Equipment-EX
+# 1.3.3 update put the original back, and redscript failed in WEAVE and Wardrobe UI Improvements on every launch
+# (missing TagOptionController, GetWardrobeItemIDs, a 4-argument AddOutfit...) until both were removed. The marker
+# survives an Equipment-EX update, so it shows that a WEAVE with its own copy was installed; versions up to 1.6.2 weren't read.
+[[pattern]]
+name = "WEAVE (its Equipment-EX script was replaced)"
+nexus_id = 28273                              # WEAVE, to install again
+all = ["r6/scripts/WEAVE/*.reds", "r6/scripts/EquipmentEx/EquipmentEx_Api*.reds", "r6/scripts/EquipmentEx/EquipmentEx.reds|!W.E.A.V.E."]
+remove = ["r6/scripts/WEAVE", "archive/pc/mod/WEAVE.archive", "r6/scripts/EquipmentEx/EquipmentEx_Api*.reds",
+          "r6/storages/RedscriptConfigFramework/WEAVE.card.json", "r6/storages/RedscriptConfigFramework/WEAVE.docs.txt"]
+text = "WEAVE replaces Equipment-EX's EquipmentEx.reds with its own version, and Equipment-EX's original is in its place. redscript can't compile WEAVE against it, which stops every script mod. Install WEAVE again, and again after each Equipment-EX update."
+source = "maintainer's 2.5 install, redscript log; WEAVE 1.6.4 and Equipment-EX 1.3.3 files"
+date = "2026-12-04"
+
+# The other way round: WEAVE's scripts are gone and its EquipmentEx.reds is still there. On the maintainer's 2.5 install
+# (2026-11-04, an earlier WEAVE whose copy has the same header) redscript then reported 41 errors in that file, such as
+# "unresolved reference 'OutfitSyncSystem'" and 'TagManagerSystem'. WEAVE 1.6.4's copy uses the same classes (counted
+# in the file, not compiled). Equipment-EX's own file replaces it.
+[[pattern]]
+name = "Equipment-EX (WEAVE's script left behind)"
+nexus_id = 6945                               # Equipment-EX, to install again
+all = ["r6/scripts/EquipmentEx/EquipmentEx.reds|W.E.A.V.E."]
+none = ["r6/scripts/WEAVE/*.reds"]
+text = "EquipmentEx.reds is WEAVE's version of it, but WEAVE's scripts aren't installed. redscript can't compile that file without them, which stops every script mod. Install Equipment-EX again, or WEAVE."
+source = "maintainer's 2.5 install, redscript log of 2026-11-04; WEAVE 1.6.4 file"
+date = "2026-12-04"

@@ -30,14 +30,18 @@ The game's most recent run, as its logs record it: RED4ext's log, redscript's lo
 A file in bin/x64 that loads a **Framework**: RED4ext's winmm.dll, or the ASI loader version.dll that loads CET and .asi plugins. Listed as the Framework's `parts`.
 
 **Pattern**:
-A known clash between files, kept in the **Compatibility manifest** and checked on every scan: red when all its paths are installed and none of its `none` paths are. Its optional `remove` names what the app may offer to remove. A path through an archive (`archive/pc/mod/*.archive/<game file>`) instead flags each mod archive whose copy of that game file is older than the game's own, such as a sound index from an older patch, read from the archives' file indexes.
+A known clash between files, kept in the **Compatibility manifest** and checked on every scan: red when all its paths are installed and none of its `none` paths are. Its optional `remove` names what the app may offer to remove. A path through an archive (`archive/pc/mod/*.archive/<game file>`) instead flags each mod archive whose copy of that game file is older than the game's own, such as a sound index from an older patch, read from the archives' file indexes. A path with a `|` (`r6/scripts/X/x.reds|text`, or `|!text`) reads a file's first lines, to tell one mod's version of a file from another's at the same path (WEAVE's EquipmentEx.reds from Equipment-EX's own). The **Pre-install check** runs these file-reading patterns too, against what the **Candidate** would install.
 
 **Mod entry**:
-A whole folder or file directly inside a mod folder (archive/pc/mod, r6/scripts, r6/tweaks, red4ext/plugins, CET's mods, REDmod's mods, or an .asi in bin/x64/plugins). The only thing the app may move or delete.
+A whole folder or file directly inside a mod folder (archive/pc/mod, r6/scripts, r6/tweaks, red4ext/plugins, CET's mods, REDmod's mods, or an .asi in bin/x64/plugins). The only thing the app may move or delete, apart from a **Stray**.
 _Avoid_: mod file (a mod usually has several entries)
 
 **Leftover**:
 A file the **Last launch** shows is in the way: a mod's own log calls it older, conflicting or still installed ("Conflicting older … component: <path>"), or RED4ext closed the game because the script declares native code no loaded plugin provides. Red. Remove offers it, with the same-named files beside it, only when it's a whole **Mod entry**; one inside another mod's folder is left to the player.
+
+**Stray**:
+A single file a mod keeps outside its own **Mod entries**: inside another mod's entry (WEAVE's marker in Equipment-EX's folder) or in a folder of r6/storages. Only a file-reading **Pattern**'s `remove` can name one, next to the entries it belongs to; Remove then offers it whenever those entries go, marked "single file". Never a folder, a **Framework**'s file or a game file.
+_Avoid_: leftover (a **Leftover** is a file the **Last launch** shows is in the way)
 
 **Companion**:
 A **Mod entry** with the same name as a red mod's own entry, in another mod folder or beside it (e.g. r6/tweaks/X next to r6/scripts/X, or X.archive next to X.xl). It's offered with the mod and marked "same name". For a **Leftover**, only files beside it count, so the mod's current version is never offered.
@@ -77,7 +81,7 @@ _Avoid_: sandbox (nothing runs in isolation), test
 The mod given to the **Pre-install check**: a .7z or .zip archive, or a folder. A .rar isn't opened; the player extracts it and gives the folder. When it has a FOMOD installer, the window shows the installer's options with its defaults ticked, and only the files the player's ticked options would install are checked.
 
 **Back up and remove**:
-Moving a red mod's ticked **Mod entries** into a **Backup** until the mod is updated.
+Moving a red mod's ticked **Mod entries** (and **Strays**) into a **Backup** until the mod is updated.
 _Avoid_: disable, uninstall, quarantine
 
 **Backup**:

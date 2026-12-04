@@ -42,7 +42,8 @@ pub struct Entry {
 pub struct Note { pub build: String, pub text: String, pub source: String, pub date: String }
 
 /// A known clash between files, such as an old version left behind next to its replacement: red when every path in
-/// `all` is installed and none in `none` is. A path through an .archive names a game file inside it (see `inner`).
+/// `all` is installed and none in `none` is. A path through an .archive names a game file inside it (see `inner`), and
+/// one with a `|` reads a file's first lines (see `marked`).
 #[derive(Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Pattern {
@@ -55,6 +56,11 @@ pub struct Pattern {
     pub text: String,
     pub source: String,
     pub date: String,
+}
+
+impl Pattern {
+    /// Does it read a file's first lines? Then apps before 2.1.0 never match it.
+    pub fn reads(&self) -> bool { self.all.iter().any(|x| marked(x).is_some()) }
 }
 
 /// The mod's Nexus page. Built from the numeric id, so a manifest can never point a link anywhere else.
@@ -82,6 +88,14 @@ impl Manifest {
         for p in &m.pattern {
             if p.all.is_empty() || p.nexus_id == Some(0) { return Err(format!("{}: a pattern needs paths in `all` and a real nexus_id", p.name)) }
             if let Some(x) = p.all.iter().chain(&p.none).chain(&p.remove).find(|x| !inside(x)) { return Err(outside(&p.name, x)) }
+            // older apps take a `|` path for a file that isn't there: harmless in `all` (no match), not elsewhere
+            if let Some(x) = p.none.iter().chain(&p.remove).find(|x| x.contains('|')).or_else(|| p.all.iter().find(|x| marked(x).is_some_and(|m| m.2.is_empty() || inner(x).is_some()))) {
+                return Err(format!("{}: {x:?} isn't a path this list can use: `file|text` belongs in `all`, with some text, outside archives", p.name))
+            }
+            // ...and never match such a pattern, so only there may `remove` name a single file: to them it'd be the whole entry around it
+            if p.reads() && let Some(x) = p.remove.iter().find(|x| !whole(x) && !stray(x)) {
+                return Err(format!("{}: remove path {x:?} isn't a mod entry, or a single file inside one or in r6/storages", p.name))
+            }
         }
         Ok(m)
     }
@@ -123,6 +137,17 @@ fn inner(p: &str) -> Option<Inner> {
     let (dir, glob) = p[..i].rsplit_once('/')?;
     Some((dir.to_string(), glob.to_string(), hash(&p[i + 1..])))
 }
+
+/// A pattern path that reads a file: "r6/scripts/X/x.reds|text" is (the file, true, "text") and matches when the file's
+/// first lines hold the text; "...|!text" is (the file, false, "text") and matches when the file is there and they don't.
+/// No file name on Windows holds a `|`. Before 2.1.0 the app saw no file by that name, so the pattern never matched.
+pub fn marked(p: &str) -> Option<(&str, bool, &str)> {
+    let (f, t) = p.split_once('|')?;
+    Some(t.strip_prefix('!').map_or((f, true, t), |t| (f, false, t)))
+}
+
+/// Do a file's first lines (its first 4 KB) hold `text`, in any case?
+pub fn says(head: &[u8], text: &str) -> bool { String::from_utf8_lossy(&head[..head.len().min(4096)]).to_lowercase().contains(&text.to_lowercase()) }
 
 /// When an .archive's copies of the files in `want` were packed (FILETIME), from its file index; nothing is unpacked.
 /// The index sits where the header's u64 at byte 8 points: 28 bytes with the file count at 16, then 56 bytes per file,
@@ -217,6 +242,15 @@ pub fn unit(rel: &str) -> Option<String> {
         let first = low.strip_prefix(d)?.strip_prefix('/')?.split('/').next().filter(|f| !f.is_empty())?;
         Some(rel[..d.len() + 1 + first.len()].to_string())
     })
+}
+
+/// Is `rel` a whole mod entry?
+pub fn whole(rel: &str) -> bool { unit(rel).is_some_and(|u| u.len() == rel.len()) }
+
+/// A **Stray**: a single file a mod keeps outside its own entries, inside another mod's entry or in a folder of
+/// r6/storages (RedFileSystem's per-mod data). The only thing but a whole entry that Back up and remove may take.
+pub fn stray(rel: &str) -> bool {
+    unit(rel).is_some_and(|u| u.len() < rel.len()) || rel.to_ascii_lowercase().strip_prefix("r6/storages/").is_some_and(|t| t.split('/').count() > 1)
 }
 
 /// The name a mod entry goes by, for finding its other parts: "archive/pc/mod/X.archive.xl" and "r6/scripts/X" -> "x".
@@ -991,10 +1025,10 @@ pub enum Status { Red, Gray, Green }
 #[derive(Clone, Copy, PartialEq)]
 enum Kin { No, Beside, Any }
 
-/// Why Remove offers an entry: the mod's own, a **Companion** (same name), or part of an add-on that builds on the
-/// named entry.
+/// Why Remove offers an entry: the mod's own, a **Companion** (same name), part of an add-on that builds on the
+/// named entry, or a **Stray** of the mod's.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub enum Part { Own, Kin, Uses(String) }
+pub enum Part { Own, Kin, Uses(String), Stray }
 
 pub struct Row {
     pub name: String, pub nexus_id: Option<u32>, pub version: Option<String>, pub status: Status, pub why: String, pub notes: Vec<Note>,
@@ -1044,6 +1078,10 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
     let exe_v = vi.map(|v| show(v.0, 4));
     let roots: Vec<&Path> = mo2.iter().map(PathBuf::as_path).chain([game]).collect();
     let find = |rel: &str| roots.iter().find_map(|r| resolve(r, rel));
+    let there = |x: &str| match marked(x) {                         // a pattern path: installed, or a file whose first lines hold the text (or don't)
+        Some((f, want, t)) => find(f).filter(|p| p.is_file()).and_then(|p| read(&p, 4096)).is_some_and(|b| says(&b, t) == want),
+        None => find(x).is_some(),
+    };
     let meta: Vec<(Option<String>, Option<u32>)> = roots.iter().map(|r| if *r == game { (None, None) } else { crate::locate::mo2_meta(r) }).collect();
     let meta_of = |rel: &str| roots.iter().position(|r| resolve(r, rel).is_some()).map_or((None, None), |i| meta[i].clone());   // an MO2 mod's version and id
 
@@ -1071,6 +1109,8 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
     };
     // ...then the add-ons whose scripts build on what it takes from the game folder (the last root), with their companions
     let (g, index) = (roots.len() - 1, scripts(&roots));
+    // ...and its **Strays**, which a file-reading pattern's `remove` names next to the entries they go with
+    let strays: Vec<(Vec<&String>, Vec<&String>)> = m.pattern.iter().filter(|p| p.reads()).map(|p| p.remove.iter().partition(|x| whole(x))).collect();
     let pieces = |own: &[String], kin: Kin| {
         let own: Vec<String> = own.iter().filter_map(|p| unit(p)).collect();
         let mut found: Vec<(usize, String, Part)> = matching(&own, kin).into_iter().map(|(r, u, mine)| (r, u, if mine { Part::Own } else { Part::Kin })).collect();
@@ -1084,6 +1124,11 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
                 if r == g { found.extend(matching(std::slice::from_ref(&u), Kin::Any).into_iter().map(|(r, u, _)| (r, u, by.clone()))) }
                 else { found.push((r, u, by)) }
             }
+        }
+        let taken: Vec<String> = found.iter().filter(|f| f.0 == g && owner(&f.1).is_none()).map(|f| f.1.clone()).collect();
+        for (_, files) in strays.iter().filter(|(with, _)| taken.iter().any(|u| with.iter().any(|w| wild(w, u)))) {
+            let file = |s: &&String| resolve(game, s).filter(|p| p.symlink_metadata().is_ok_and(|m| m.is_file()))?.strip_prefix(game).ok().map(|x| x.to_string_lossy().replace('\\', "/"));
+            found.extend(files.iter().filter_map(file).filter(|f| !unit(f).is_some_and(|u| framework(&u) || owner(&u).is_some())).map(|f| (g, f, Part::Stray)));
         }
         let (mut here, mut mo2, mut vtx): (Vec<(String, Part)>, Vec<String>, Vec<String>) = (vec![], vec![], vec![]);
         for (r, u, part) in found {
@@ -1203,11 +1248,12 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
     }
     let ours = if held.is_empty() { BTreeMap::new() } else { vanilla(game, &want) };
     let mut flagged: Vec<(usize, &str)> = vec![];
-    for p in m.pattern.iter().filter(|p| p.build.as_deref().is_none_or(|pb| build.as_deref().is_some_and(|b| cmp_ver(pb, b).is_eq()))) {
-        if !p.all.iter().all(|x| inner(x).is_some() || find(x).is_some()) || p.none.iter().any(|x| find(x).is_some()) { continue }
+    let applies = |p: &&Pattern| p.build.as_deref().is_none_or(|pb| build.as_deref().is_some_and(|b| cmp_ver(pb, b).is_eq()));
+    for p in m.pattern.iter().filter(applies) {
+        if !p.all.iter().all(|x| inner(x).is_some() || there(x)) || p.none.iter().any(|x| find(x).is_some()) { continue }
         let deep: Vec<Inner> = p.all.iter().filter_map(|x| inner(x)).collect();
         if deep.is_empty() {
-            let (remove, mo2, vortex) = pieces(&p.remove, Kin::No);
+            let (remove, mo2, vortex) = pieces(&p.remove.iter().filter(|x| !p.reads() || whole(x)).cloned().collect::<Vec<_>>(), Kin::No);
             rows.push(Row { name: p.name.clone(), nexus_id: p.nexus_id, version: None, status: Red, notes: vec![], remove, mo2, vortex,
                             why: format!("{} ({}, {})", p.text, p.source, p.date) });
             continue
@@ -1247,7 +1293,7 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
     if env.mac { for r in &mut rows { r.remove.clear() } }         // a Mac only reports: nothing is offered for removal
     let installed = std::sync::Arc::new(crate::net::Installed { has: have,
         frameworks: m.framework.iter().map(|e| (e.name.clone(), e.detect.iter().chain(&e.parts).cloned().collect())).collect(),
-        mods, fw, mac: env.mac, game: game.to_path_buf(), ..Default::default() });
+        mods, fw, mac: env.mac, game: game.to_path_buf(), clashes: m.pattern.iter().filter(applies).filter(|p| p.reads()).cloned().collect(), ..Default::default() });
     Ok(Report { game: game.to_path_buf(), build, exe: exe_v, banner, rows, unlisted, last, crash_reporter: crash_reporter || env.mac, updated, vortex, net, mac: env.mac, installed })
 }
 
@@ -1267,7 +1313,7 @@ pub fn text(r: &Report, source: &str, updated: &str) -> String {
     for x in &r.rows {
         s += &format!("{:?}\t{}\t{}\t{}\t{}\n", x.status, x.name, x.version.as_deref().unwrap_or("-"), x.why, x.nexus_id.map_or_else(|| "-".into(), nexus_url));
         for n in &x.notes { s += &format!("\tnote: {} ({}, {})\n", n.text, n.source, n.date) }
-        let take = |(p, k): &(String, Part)| match k { Part::Uses(b) => format!("{p} (builds on {b})"), _ => p.clone() };
+        let take = |(p, k): &(String, Part)| match k { Part::Uses(b) => format!("{p} (builds on {b})"), Part::Stray => format!("{p} (single file)"), _ => p.clone() };
         if !x.remove.is_empty() { s += &format!("\tcan remove: {}\n", x.remove.iter().map(take).collect::<Vec<_>>().join(", ")) }
         if !x.mo2.is_empty() { s += &format!("\tin Mod Organizer 2: {}\n", x.mo2.join(", ")) }
         if !x.vortex.is_empty() { s += &format!("\tin Vortex: {}\n", x.vortex.join(", ")) }
@@ -1892,6 +1938,55 @@ mod tests {
         assert!(!hit(&both[..1], [2, 5, 0, 0]));
         assert!(!hit(&[&both[..], &[("archive/pc/mod/keep.txt", None)]].concat(), [2, 5, 0, 0]));
         assert!(!hit(&both, [2, 6, 0, 0]), "a pattern for 2.5 doesn't apply to 2.6");
+    }
+
+    #[test]
+    fn patterns_that_read_a_file() {
+        let ex = "r6/scripts/EquipmentEx/Ex.reds";
+        let list = format!("{LIST}\n[[mod]]\nname = \"W\"\nnexus_id = 7\ndetect = [\"r6/scripts/W\"]\nneeds = [\"CET\"]\n\
+            [[pattern]]\nname = \"W without its script\"\nall = [\"r6/scripts/W\", \"r6/scripts/EquipmentEx/Ex_Api*.reds\", \"{ex}|!W.E.A.V.E.\"]\n\
+            remove = [\"r6/scripts/W\", \"archive/pc/mod/W.archive\", \"r6/scripts/EquipmentEx/Ex_Api*.reds\", \"r6/storages/Cfg/W.card.json\", \"red4ext/plugins/ArchiveXL/keep.txt\"]\n\
+            text = \"t\"\nsource = \"s\"\ndate = \"d\"\n\
+            [[pattern]]\nname = \"W's script without W\"\nall = [\"{ex}|w.e.a.v.e.\"]\nnone = [\"r6/scripts/W\"]\ntext = \"t\"\nsource = \"s\"\ndate = \"d\"\n");
+        let m = Manifest::parse(&list).unwrap();
+        let (w, marker, rest) = ("r6/scripts/W/w.reds", "r6/scripts/EquipmentEx/Ex_Api1_6_3.reds", [("red4ext/RED4ext.dll", Some([1, 31, 0, 0])), ("red4ext/plugins/ArchiveXL/ArchiveXL.dll", None),
+            ("red4ext/plugins/ArchiveXL/keep.txt", None), ("archive/pc/mod/W.archive", None), ("r6/storages/Cfg/W.card.json", None), ("r6/storages/Cfg/other.json", None)]);
+        let (orig, copy) = ("// EquipmentEx 1.3.3\nmodule EquipmentEx\n", "// ====\n// W.E.A.V.E. - Wardrobe\n// Module: EquipmentEx Core (Modified)\nmodule EquipmentEx\n");
+        let go = |name: &str, files: &[&str], script: &str| {
+            let root = install(name, [2, 5, 0, 0], &rest.iter().copied().chain(files.iter().map(|f| (*f, None))).chain([(ex, None)]).collect::<Vec<_>>());
+            fs::write(root.join(ex), script).unwrap();
+            scan(&m, &root, &[], &NO_ENV).unwrap()
+        };
+        let row = |r: &Report, n: &str| r.rows.iter().position(|x| x.name == n);
+        let strays = [("r6/scripts/EquipmentEx/Ex_Api1_6_3.reds".to_string(), Part::Stray), ("r6/storages/Cfg/W.card.json".into(), Part::Stray)];
+
+        let r = go("reads-original", &[w, marker], orig);                                   // W's folder with the other mod's own script
+        let p = &r.rows[row(&r, "W without its script").unwrap()];
+        assert_eq!(p.remove, [&[("archive/pc/mod/W.archive".to_string(), Part::Own), ("r6/scripts/W".into(), Part::Own)][..], &strays[..]].concat(),
+                   "its entries, then its single files elsewhere; never a framework's file or the folder a stray sits in");
+        assert_eq!(r.rows[row(&r, "W").unwrap()].remove[2..], strays, "whichever row removes W's entries offers its strays");
+        assert!(r.rows[row(&r, "Equipment-EX").unwrap()].remove.iter().all(|x| x.1 != Part::Stray) && row(&r, "W's script without W").is_none());
+        assert!(text(&r, "", "").contains("r6/storages/Cfg/W.card.json (single file)"));
+
+        let r = go("reads-copy", &[w, marker], copy);                                       // as W installs it: nothing to say
+        assert!(row(&r, "W without its script").is_none() && row(&r, "W's script without W").is_none());
+        let r = go("reads-no-marker", &[w], orig);                                          // a W that never shipped a copy
+        assert!(row(&r, "W without its script").is_none());
+        let r = go("reads-left", &[marker], copy);                                          // W's copy left behind
+        assert!(row(&r, "W without its script").is_none() && r.rows[row(&r, "W's script without W").unwrap()].remove.is_empty());
+        assert!(says(&[&[b' '; 4000][..], b"W.E.A.V.E."].concat(), "w.e.a.v.e.") && !says(&[&[b' '; 4090][..], b"W.E.A.V.E."].concat(), "W.E.A.V.E."), "only the first 4 KB");
+
+        // apps before 2.1.0 accept such a list and find no file by that name, so they never match it
+        let old = format!("{ex}|!W.E.A.V.E.");
+        assert!(inside(&old) && resolve(&r.game, &old).is_none() && resolve(&r.game, ex).is_some());
+        let bad = |from: &str, to: &str| Manifest::parse(&list.replace(from, to)).unwrap_err();
+        assert!(bad("none = [\"r6/scripts/W\"]", "none = [\"r6/scripts/W/w.reds|x\"]").contains("belongs in `all`"));
+        assert!(bad("\"r6/storages/Cfg/W.card.json\"", "\"r6/storages/Cfg/W.card.json|x\"").contains("belongs in `all`"));
+        assert!(bad("|!W.E.A.V.E.", "|!").contains("some text") && bad("|w.e.a.v.e.", "|").contains("some text"));
+        for outside in ["bin/x64/version.dll", "r6/storages/W.json", "r6/config/x.json", "archive/pc/content/a.archive"] {
+            assert!(bad("r6/storages/Cfg/W.card.json", outside).contains("isn't a mod entry"), "{outside}");
+        }
+        assert!(stray("R6/Storages/Cfg/a/b.json") && stray("r6/scripts/X/sub/a.reds") && !stray("r6/scripts/X") && !stray("bin/x64/plugins/a.asi") && whole("r6/scripts/X"));
     }
 
     /// A minimal .archive: its header and file index, with each file's path and the day (since 1970) it was packed.
