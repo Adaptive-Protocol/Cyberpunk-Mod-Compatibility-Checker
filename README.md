@@ -162,11 +162,9 @@ Delete the exe (on macOS, the app). To remove its settings too, delete `%APPDATA
 
 ## Verifying downloads
 
-Every release binary is built by GitHub Actions straight from this repository, with a `.sha256` checksum and a signed build-provenance attestation alongside it:
+Every release binary is built by GitHub Actions straight from this repository, with a signed build-provenance attestation. The release page shows each file's SHA-256 next to it.
 
 ```
-sha256sum -c CyberpunkModCompatibilityChecker-linux.sha256          # Linux
-Get-FileHash CyberpunkModCompatibilityChecker-windows.exe            # Windows PowerShell; compare with the .sha256 file
 gh attestation verify CyberpunkModCompatibilityChecker-windows.exe -R Adaptive-Protocol/Cyberpunk-Mod-Compatibility-Checker
 ```
 

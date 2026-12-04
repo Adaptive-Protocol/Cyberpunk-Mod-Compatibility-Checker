@@ -189,8 +189,6 @@ jobs:
           if ($s.Status -ne 'Valid') { throw "$f is not validly signed" }
 
       - if: startsWith(github.ref, 'refs/tags/')
-        run: cd dist && (sha256sum "${{ matrix.asset }}" || shasum -a 256 "${{ matrix.asset }}") > "${{ matrix.asset }}.sha256"   # macOS may lack sha256sum
-      - if: startsWith(github.ref, 'refs/tags/')
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: dist/${{ matrix.asset }}
@@ -213,5 +211,4 @@ jobs:
           cp README.md pkg/ && cp LICENSE pkg/LICENSE.txt
           a="CyberpunkModCompatibilityChecker-$GITHUB_REF_NAME-windows.7z"
           (cd pkg && 7z a -t7z -mx=9 "../$a" .) && 7z t "$a"
-          sha256sum "$a" > "$a.sha256"
-          gh release upload "$GITHUB_REF_NAME" "$a" "$a.sha256" -R "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$GITHUB_REF_NAME" "$a" -R "$GITHUB_REPOSITORY" --clobber
