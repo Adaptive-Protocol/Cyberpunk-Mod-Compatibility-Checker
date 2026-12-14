@@ -1168,7 +1168,7 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
     let k = b"multiple functions or methods match";
     if find("engine/tools/scc_lib.dll").and_then(|p| read(&p, 32 << 20)).is_some_and(|b| b.windows(k.len()).any(|w| w == k)) { have.insert("redscript 1.0".into()); }
     let mut mods = crate::net::mods(&roots, &entries, &index, &owner, &framework, &env.net);
-    for x in &mut mods { x.version.clone_from(&meta[x.root].0) }
+    for x in &mut mods { x.version = meta.get(x.root).and_then(|m| m.0.clone()) }
     // **Mods menu mods** (none on a Mac, where the game's folder for them isn't known), with each one's archives for the sound index patterns below
     let menu = if env.mac { vec![] } else { crate::net::menu(env.menu.as_deref(), game) };
     let menu_archives: Vec<(String, PathBuf)> = menu.iter().flat_map(|x| x.facts.archives.iter().map(|a| (x.name.clone(), a.1.clone()))).collect();

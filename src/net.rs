@@ -344,11 +344,13 @@ pub fn menu(public: Option<&Path>, game: &Path) -> Vec<Mod> {
     let found = public.into_iter().flat_map(|p| plain(p, &["mod.io", "*", "mods", "*"])).map(|d| (d, "Mods menu ")).chain(plain(game, &["r6", "c77", "*"]).into_iter().map(|d| (d, "r6/c77/")));
     let mut v: Vec<Mod> = found.filter_map(|(d, at)| {
         let (mut m, mut names) = (Mod { root: usize::MAX, menu: true, ..Default::default() }, vec![]);    // names: (not an archive's, name)
+        let stem = |f: &Path| f.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
         walk(&d, 0, &mut |f: PathBuf| {
-            let Ok(rel) = f.strip_prefix(&d).map(|x| x.to_string_lossy().replace('\\', "/")) else { return };
-            let stem = f.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-            if ext(&f, &["archive"]) { names.push((false, rel.split_once('/').map_or(stem, |x| x.0.to_string()))); m.facts.archives.push((rel, f)) }
-            else if ext(&f, &["redscripts"]) || ext(&f, &["json"]) && f.parent().is_some_and(|p| name(p).eq_ignore_ascii_case("tweaks")) { names.push((true, stem)); m.facts.compiled = true }
+            if ext(&f, &["archive"]) {
+                let Ok(rel) = f.strip_prefix(&d).map(|x| x.to_string_lossy().replace('\\', "/")) else { return };
+                names.push((false, rel.split_once('/').map_or_else(|| stem(&f), |x| x.0.to_string())));
+                m.facts.archives.push((rel, f));
+            } else if ext(&f, &["redscripts"]) || ext(&f, &["json"]) && f.parent().is_some_and(|p| name(p).eq_ignore_ascii_case("tweaks")) { names.push((true, stem(&f))); m.facts.compiled = true }
         });
         m.name = format!("{} ({at}{})", names.into_iter().min_by_key(|(code, n)| (*code, n.to_lowercase()))?.1, name(&d));
         Some(m)
@@ -478,12 +480,18 @@ pub fn net(mods: &mut [Mod], nl: &List, has: &dyn Fn(&str) -> bool, fw: &BTreeSe
     (n.engine, n.menu) = (engine.iter().filter(|e| **e).count(), menu.iter().filter(|m| **m).count());
     // a Candidate is checked against every mod, since one mod against the rest is cheap and its overlaps are the point
     let pair = |i: usize, j: usize| match cand { Some(c) => i == c || j == c, None => engine[i] && engine[j] || suite[i].is_some() && suite[i] == suite[j] || menu[i] || menu[j] };
-    let every = mods.iter().any(|m| m.menu && !m.facts.archives.is_empty());     // then every archive is read, to be compared with theirs
-    for i in (0..mods.len()).filter(|&i| cand.is_some() || every || engine[i] || suite[i].is_some()) { mods[i].facts.read_archives() }
+    for i in (0..mods.len()).filter(|&i| cand.is_some() || menu[i] || engine[i] || suite[i].is_some()) { mods[i].facts.read_archives() }
+    // the other mods keep only the game files a Mods menu mod also holds, and their archives stay unread for the Pre-install check
+    let theirs: std::collections::HashSet<u64> = mods.iter().filter(|m| m.menu).flat_map(|m| m.facts.files.keys().copied()).collect();
+    for f in mods.iter_mut().map(|m| &mut m.facts).filter(|_| !theirs.is_empty()) {
+        for (rel, p) in &f.archives {
+            for h in index_file(p).into_iter().flat_map(|x| x.0).filter(|h| theirs.contains(h)) { f.files.entry(h).or_insert_with(|| rel.clone()); }
+        }
+    }
     overlaps(mods, &pair, cand.is_none(), &|i, j| patch[i] != patch[j] && !menu[i] && !menu[j], &mut n);   // a Mods menu mod is in no suite to patch
     // Mods menu mods whose compiled scripts or tweaks can't be read, when there are script or tweak mods to check them against
     let code: Vec<String> = mods.iter().filter(|m| m.facts.compiled).map(|m| m.name.clone()).collect();
-    if !code.is_empty() && mods.iter().flat_map(|m| &m.entries).any(|u| ["r6/scripts/", "r6/tweaks/"].iter().any(|d| u.to_ascii_lowercase().starts_with(d))) {
+    if !code.is_empty() && mods.iter().flat_map(|m| &m.entries).map(|u| u.to_ascii_lowercase()).any(|u| ["r6/scripts/", "r6/tweaks/"].iter().any(|d| u.starts_with(d))) {
         let one = code.len() == 1;
         n.notice = Some(format!("{} {} compiled scripts or tweaks, which the app can't read, so it can't check {} against your script and tweak mods.",
                                 list(&code), if one { "ships" } else { "ship" }, if one { "it" } else { "them" }));
@@ -573,7 +581,7 @@ fn overlaps(mods: &[Mod], pair: &dyn Fn(usize, usize) -> bool, all: bool, meant:
             *shared.entry(if i < j { ((i, j), (a, b)) } else { ((j, i), (b, a)) }).or_default() += 1;
         } } }
     }
-    for ((ij, (a, b)), c) in shared.into_iter().filter(|((_, (a, b)), _)| !addon(a, b)) {
+    for ((ij, (a, b)), c) in shared.into_iter().filter(|((ij, (a, b)), _)| mods[ij.0].menu || mods[ij.1].menu || !addon(a, b)) {      // a Mods menu mod is no add-on, whatever its name
         let (fa, fb) = (a.rsplit('/').next().unwrap_or(a), b.rsplit('/').next().unwrap_or(b));
         let win = if fa.as_bytes() <= fb.as_bytes() { fa } else { fb };
         let how = match (mods[ij.0].menu, mods[ij.1].menu) {          // which copy a Mods menu mod's archive meets isn't known
@@ -762,10 +770,10 @@ mod tests {
         let nl = List::parse("schema = 1\nupdated = \"x\"\n[[core]]\nname = \"Core\"\ndetect = [\"archive/pc/mod/Core.archive\"]\n\
                               suite = [{ detect = \"archive/pc/mod/Core_*.archive\" }]\nsource = \"x\"\ndate = \"x\"\n").unwrap();
         let held = |name: &str, rel: &str, menu: bool| { let mut m = Mod { name: name.into(), entries: [rel.to_string()].into_iter().filter(|_| !menu).collect(), menu, ..Default::default() }; m.facts.archive(rel, &[7], 1); m };
-        let mut mods = vec![held("Core", "archive/pc/mod/Core.archive", false), held("Core_camo", "archive/pc/mod/Core_camo.archive", false), held("Paint (Mods menu 1)", "Paint/paint.archive", true)];
+        let mut mods = vec![held("Core", "archive/pc/mod/Core.archive", false), held("Core_camo", "archive/pc/mod/Core_camo.archive", false), held("Paint (Mods menu 1)", "Paint/Core_paint.archive", true)];
         let n = net(&mut mods, &nl, &|_| true, &BTreeSet::new(), false, None);
         assert_eq!(n.overlaps.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["Core and Paint (Mods menu 1)", "Core_camo and Paint (Mods menu 1)"],
-                   "the add-on's shared files are meant for its suite, not for a Mods menu mod");
+                   "the add-on's shared files are meant for its suite, not for a Mods menu mod, even one named like an add-on");
     }
 
     #[test]

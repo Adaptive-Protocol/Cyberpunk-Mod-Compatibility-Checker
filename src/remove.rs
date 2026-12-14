@@ -299,7 +299,8 @@ mod tests {
     fn never_a_mods_menu_mod() {
         let (g, public) = (game("menu", &["r6/c77/Test/Glow/glow.archive", "r6/c77/Test/scripts/glow.redscripts"]), game("menu-public", &["mod.io/7/mods/101/Glow/glow.archive"]));
         let away = public.join("mod.io/7/mods/101").to_string_lossy().replace('\\', "/");
-        for bad in ["r6/c77/Test", "r6/c77", "r6/c77/Test/Glow/glow.archive", "mod.io/7/mods/101", "../ccc-remove-menu-public/mod.io", &away] {
+        let up = format!("../{}/mod.io", name_of(&public));             // the real sibling folder, pid suffix and all
+        for bad in ["r6/c77/Test", "r6/c77", "r6/c77/Test/Glow/glow.archive", "mod.io/7/mods/101", &up, &away] {
             assert!(backup(&g, "Glow", "", &[bad.to_string()]).unwrap_err().contains("isn't a mod folder"), "{bad}");
             assert!(delete(&g, "Glow", "", &[bad.to_string()]).unwrap_err().contains("isn't a mod folder"), "{bad}");
         }
