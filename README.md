@@ -99,7 +99,7 @@ The **Framework Net** group maps what your mods stand on and where they touch ea
 
 A row is red only for a certain break, and those stay under **Likely to break**: something a mod needs is missing or too old, a core is installed twice, or the list knows the clash.
 
-The Net's data (the archive cores and their versions) lives in [`net.toml`](net.toml), separate from the compatibility list so that older versions of the app keep working with a newer `compat.toml` (see [docs/adr/0001-net-list-file.md](docs/adr/0001-net-list-file.md)). A newer `net.toml` next to the exe is used instead, the same way.
+The Net's data (the archive cores and their versions) lives in [`net.toml`](net.toml), separate from the compatibility list so that older versions of the app keep working with a newer `compat.toml` (see [docs/adr/0001-net-list-file.md](docs/adr/0001-net-list-file.md)). A newer `net.toml` brought in through [Updates](#the-compatibility-list) is used instead, the same way.
 
 ![The Framework Net: cores, overlaps and replaced-and-wrapped methods](docs/screenshots/v2.0.0/1-framework-net.png)
 
@@ -154,7 +154,7 @@ The app then opens **Updated mods detected**, which lists each obsolete backup w
 
 The list is [`compat.toml`](compat.toml). It holds the game builds it covers, the frameworks with the lowest working version per build, and the mods that lean on them, with any known problems and where each report came from. It's built into every release. [`net.toml`](net.toml) is the second list, for the [Framework Net](#the-framework-net): the shared cores, their versions by fingerprint, and the mods in each one's suite.
 
-Between releases, the maintainer may publish a newer `compat.toml` or `net.toml` on the Nexus page. Drop it anywhere on the app's window, or open **Updates** in the menu bar and press **Choose file…**. If it's a valid list with a newer `updated` date than the one in use, the app copies it next to the exe in place of the old one (on a Mac, into the app's settings folder), scans again and keeps using it from then on. An older or unreadable file is refused with the reason and nothing is written, and if the app's folder can't be written the message names it. Nothing is downloaded: you bring the file. Putting the file next to the exe by hand still works. **Updates** also shows both lists in use, their dates and where each came from.
+Between releases, the maintainer may publish a newer `compat.toml` or `net.toml` on the Nexus page. Drop it anywhere on the app's window, or open **Updates** in the menu bar and press **Choose file…**. If it's a valid list with a newer `updated` date than the one in use, the app copies it next to the exe in place of the old one (on a Mac, into the app's settings folder), scans again and keeps using it from then on. An older or unreadable file is refused with the reason and nothing is written, and if the app's folder can't be written the message names it. Nothing is downloaded: you bring the file. On Windows and Linux, putting the file next to the exe by hand still works. **Updates** also shows both lists in use, their dates and where each came from.
 
 ![The Updates window after a newer compatibility list was dropped in](docs/screenshots/v2.51.1/1-updates.png)
 
@@ -174,7 +174,7 @@ CyberpunkModCompatibilityChecker --launch <game command>
 
 ## Removing it
 
-Delete the exe (on macOS, the app). To remove its settings too, delete `%APPDATA%\Cyberpunk Mod Compatibility Checker` on Windows, `~/.local/share/cyberpunkmodcompatibilitychecker` on Linux, or `~/Library/Application Support/Cyberpunk Mod Compatibility Checker` on macOS. If you backed up mods, `_mod_backups` in your game folder holds them: restore or delete them first, or delete the folder yourself.
+Delete the exe (on macOS, the app). To remove its settings too, delete `%APPDATA%\Cyberpunk Mod Compatibility Checker` on Windows, `~/.local/share/cyberpunkmodcompatibilitychecker` on Linux, or `~/Library/Application Support/Cyberpunk-Mod-Compatibility-Checker` on macOS. If you backed up mods, `_mod_backups` in your game folder holds them: restore or delete them first, or delete the folder yourself.
 
 ## Verifying downloads
 

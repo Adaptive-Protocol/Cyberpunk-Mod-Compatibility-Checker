@@ -104,13 +104,13 @@ impl Manifest {
     fn entries(&self) -> impl Iterator<Item = &Entry> { self.framework.iter().chain(&self.mods) }
 
     /// The built-in list, or a valid `compat.toml` in `dir` with a later `updated` date.
-    /// Returns the list, where it came from, and a warning when a copy in `dir` was ignored.
+    /// Returns the list, where it came from, and a warning when a copy in `dir` couldn't be read.
     pub fn load(dir: Option<&Path>) -> (Self, &'static str, Option<String>) {
         let built_in = BUILT.clone();
         let Some(path) = dir.map(|d| d.join("compat.toml")).filter(|p| p.is_file()) else { return (built_in, "built in", None) };
         match read(&path, 4 << 20).ok_or_else(|| "unreadable".to_string()).and_then(|b| Self::parse(&String::from_utf8_lossy(&b))) {
             Ok(m) if m.updated > built_in.updated => (m, if cfg!(target_os = "macos") { "from the compat.toml in the app's settings folder" } else { "from the compat.toml next to the app" }, None),
-            Ok(_) => (built_in, "built in", Some(format!("{} is older than the built-in list, so it was ignored.", path.display()))),
+            Ok(_) => (built_in, "built in", None),      // an older copy, such as one Updates took in before this release
             Err(e) => (built_in, "built in", Some(format!("{} couldn't be read ({e}), so the built-in list is used.", path.display()))),
         }
     }

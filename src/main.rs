@@ -159,25 +159,29 @@ impl App {
                              removal: None, backups: None, discard: None, obsolete: None, asked: vec![], n_backups: 0, notice: None, pre: None, updates: false, updated: None, checks,
                              auto: launch.is_some(), launch };
         match cand {                            // dropped onto the app: a newer list, or a mod archive
-            Some(c) if check::ext(&c, &["toml"]) => return { app.take(&c); app },
+            Some(c) if check::ext(&c, &["toml"]) => app.take(&[c]),
             c => app.pre = c.map(PreWin::start),
         }
-        app.rescan();
+        if app.job.is_none() { app.rescan() }
         app
     }
 
-    /// **Updates**: takes in a list the player dropped or chose, then reloads the lists and scans again.
-    fn take(&mut self, p: &Path) {
-        let r = update::dir().ok_or_else(|| "The app's folder couldn't be found. Nothing was changed.".to_string())
-            .and_then(|d| update::install(p, &d, &self.list.updated, &self.net.updated));
-        (self.list, self.source, self.net, self.net_source, self.warning) = lists();
-        (self.updates, self.updated) = (true, Some(match r { Ok(t) => (true, t), Err(t) => (false, t) }));
-        self.rescan();
+    /// **Updates**: takes in the lists the player dropped or chose, each in turn, then scans again if any was taken.
+    fn take(&mut self, files: &[PathBuf]) {
+        let (mut taken, mut said) = (0, vec![]);
+        for p in files {
+            let r = update::dir().ok_or_else(|| "The app's folder couldn't be found. Nothing was changed.".to_string())
+                .and_then(|d| update::install(p, &d, &self.list.updated, &self.net.updated));
+            if r.is_ok() { taken += 1; (self.list, self.source, self.net, self.net_source, self.warning) = lists() }
+            said.push(r.unwrap_or_else(|e| e));
+        }
+        (self.updates, self.updated) = (true, Some((taken == files.len(), said.join("\n"))));
+        if taken > 0 { self.rescan() }
     }
 
     fn updates_window(&mut self, ctx: &egui::Context) {
         if !self.updates { return }
-        let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty());
+        let hovering = hovered(ctx, true);
         let (mut open, mut pick) = (true, None);
         egui::Window::new("Updates").open(&mut open).default_width(640.0).collapsible(false).show(ctx, |ui| {
             ui.weak(UPDATES_INFO);
@@ -204,7 +208,7 @@ impl App {
             if let Some(d) = update::dir() { ui.add_space(4.0); ui.weak(format!("Newer lists are kept in {}", d.display())); }
         });
         self.updates = open;
-        if let Some(p) = pick { self.take(&p) }
+        if let Some(p) = pick { self.take(&[p]) }
     }
 
     /// Scans on a background thread, so a slow drive never freezes the window.
@@ -525,8 +529,8 @@ impl App {
         let (inst, nl) = (r.installed.clone(), &self.net);
         let done = w.poll(&inst, nl);
         if w.busy() { ctx.request_repaint_after(Duration::from_millis(50)) }
-        if !w.busy() && let Some(f) = ctx.input(|i| i.raw.dropped_files.iter().find_map(|d| d.path.clone())).filter(|f| !check::ext(f, &["toml"])) { w = PreWin::start(f) }
-        let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty());
+        if !w.busy() && let Some(f) = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|d| d.path.clone()).find(|f| !check::ext(f, &["toml"]))) { w = PreWin::start(f) }
+        let hovering = hovered(ctx, false);
         let (mut open, mut toggle) = (true, None);              // toggle: (step, group, option, ticked)
         let wide = (ctx.screen_rect().width() - 180.0).clamp(300.0, 980.0);
         egui::Window::new("Pre-install check").open(&mut open).default_width(wide).collapsible(false).show(ctx, |ui| {
@@ -647,6 +651,11 @@ impl App {
             if let Some(Err(e)) = &self.report { ui.add_space(12.0); ui.colored_label(Color32::RED, e); }
         });
     }
+}
+
+/// Is a file being dragged over the window that this drop zone takes: a list (.toml), or anything else?
+fn hovered(ctx: &egui::Context, list: bool) -> bool {
+    ctx.input(|i| i.raw.hovered_files.iter().any(|f| f.path.as_ref().is_none_or(|p| check::ext(p, &["toml"]) == list)))
 }
 
 /// Both lists as `update::dir` holds them, or built in: each with where it came from, and any warnings.
@@ -821,7 +830,8 @@ impl eframe::App for App {
         self.backups_window(ctx);
         self.pre_window(ctx);
         // a list dropped anywhere on the window goes to Updates
-        if let Some(f) = ctx.input(|i| i.raw.dropped_files.iter().find_map(|d| d.path.clone())).filter(|f| check::ext(f, &["toml"])) { self.take(&f) }
+        let lists: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|d| d.path.clone()).filter(|f| check::ext(f, &["toml"])).collect());
+        if !lists.is_empty() { self.take(&lists) }
         self.updates_window(ctx);
     }
 
