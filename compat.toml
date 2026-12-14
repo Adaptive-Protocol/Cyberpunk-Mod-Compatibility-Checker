@@ -35,7 +35,7 @@
 # 2.51 exe was at hand to read: RED4ext logs the product version as major.minor then the patch digit with no dot, and its
 # logs show "2.51" (RED4ext-Compatibility-Research's exe table, RED4ext issue #171), which makes the exe's own product
 # version 2.5.1; "2.51" covers the other reading. Whichever the exe doesn't carry never matches. Drop it once a 2.51 exe
-# has been read. Every `min` and note for the patch is therefore written twice.
+# has been read. Every `min` for the patch is therefore written twice.
 
 schema = 1
 updated = "2026-12-14"
@@ -55,11 +55,8 @@ name = "RED4ext"
 nexus_id = 2380
 detect = ["red4ext/RED4ext.dll"]
 parts = ["bin/x64/winmm.dll"]                 # RED4ext's loader
-min = { "2.5" = "1.31.0" }                    # no `min` for 2.51: no release for it found on 2026-12-14 (the newest seen is 1.31.1)
-notes = [
-  { build = "2.5.1", text = "RED4ext 1.31.1 and older don't start on game 2.51 (\"Could not attach the hook for init scripts\"), so no RED4ext mod loads. Update RED4ext once a release for 2.51 is out.", source = "RED4ext issue #171 (github.com/wopss/RED4ext/issues/171), confirmed there by a RED4ext contributor", date = "2026-12-08" },
-  { build = "2.51", text = "RED4ext 1.31.1 and older don't start on game 2.51 (\"Could not attach the hook for init scripts\"), so no RED4ext mod loads. Update RED4ext once a release for 2.51 is out.", source = "RED4ext issue #171 (github.com/wopss/RED4ext/issues/171), confirmed there by a RED4ext contributor", date = "2026-12-08" },
-]
+min = { "2.5" = "1.31.0", "2.5.1" = "1.32.0", "2.51" = "1.32.0" }   # 1.32.0, 2026-12-14: the first release for 2.51 (Nexus file); 1.31.1 doesn't start on 2.51 (RED4ext issue #171).
+                                              # 1.32.0 itself asks for "patch 2.51 or newer" (its own message), so it is not for 2.5; the list has no way to say that.
 
 [[framework]]
 name = "Cyber Engine Tweaks"

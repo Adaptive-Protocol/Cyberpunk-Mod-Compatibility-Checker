@@ -2,9 +2,9 @@
 
 Draft, list 2.51.1, 2026-12-14. Patch 2.51 came out on 2026-12-08. No launch test has been run on it yet, so the app marks nothing OK on 2.51: a framework at or above the version below shows gray, and an older one shows red.
 
-**Updated for 2.51, with the lowest version to use:** Cyber Engine Tweaks 1.39.0, ArchiveXL 1.29.0, TweakXL 1.13.0, Codeware 1.22.0.
+**Updated for 2.51, with the lowest version to use:** RED4ext 1.32.0, Cyber Engine Tweaks 1.39.0, ArchiveXL 1.29.0, TweakXL 1.13.0, Codeware 1.22.0. RED4ext 1.31.1 and older don't start on 2.51 (source: [RED4ext issue #171](https://github.com/wopss/RED4ext/issues/171), 2026-12-08).
 
-**Not updated yet:** RED4ext. Version 1.31.1 doesn't start on 2.51, and ArchiveXL, TweakXL, Codeware and every other RED4ext mod need it, so none of them load until a RED4ext release for 2.51 is out (source: [RED4ext issue #171](https://github.com/wopss/RED4ext/issues/171), 2026-12-08). The app shows RED4ext red on 2.51, and the mods that need it with it.
+**Still on 2.5?** Keep RED4ext 1.31.x: 1.32.0 asks for patch 2.51 or newer. The app can't flag that yet.
 
 **Not confirmed for 2.51:** Mod Settings, Input Loader and ReFRACT have no release that names 2.51, so they show gray. redscript, RedFileSystem, Native Settings UI and Audioware are checked for presence only.
 
