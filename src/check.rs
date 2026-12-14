@@ -1013,10 +1013,13 @@ pub struct Env {
     pub wine: Option<Vec<String>>,      // DLLs Wine loads from the game folder (Linux, Steam/Proton); None if unknown
     pub net: crate::net::List,          // the Framework Net's list
     pub mac: bool,                      // the Mac game: read-only, and only what it can load is checked
+    pub menu: Option<PathBuf>,          // the Public folder the game's Mods menu downloads into (see locate::public); None if unknown
 }
 
 impl Env {
-    pub fn of(game: &Path, net: crate::net::List) -> Self { Self { vc: vc_runtime(), wine: crate::locate::wine_overrides(game), net, mac: cfg!(target_os = "macos") } }
+    pub fn of(game: &Path, net: crate::net::List) -> Self {
+        Self { vc: vc_runtime(), wine: crate::locate::wine_overrides(game), net, mac: cfg!(target_os = "macos"), menu: crate::locate::public(game) }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -1058,6 +1061,9 @@ pub struct Report {
 /// What the app checks on a Mac, where only redscript runs.
 pub const MAC_NOTE: &str = "macOS: this app only reports here, and never moves or deletes anything. The Mac game runs redscript but no other framework, \
 so it checks script imports, mods that need a framework macOS doesn't have, and mods installed twice.";
+
+/// What the app does with **Mods menu mods**, next to how many it found.
+pub const MENU_NOTE: &str = "Report only: the app never changes them and doesn't read which are enabled.";
 
 /// Advanced Crash Reporter's Nexus mod ID, for the note shown when it isn't installed.
 pub const CRASH_REPORTER: u32 = 34403;
@@ -1163,6 +1169,10 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
     if find("engine/tools/scc_lib.dll").and_then(|p| read(&p, 32 << 20)).is_some_and(|b| b.windows(k.len()).any(|w| w == k)) { have.insert("redscript 1.0".into()); }
     let mut mods = crate::net::mods(&roots, &entries, &index, &owner, &framework, &env.net);
     for x in &mut mods { x.version.clone_from(&meta[x.root].0) }
+    // **Mods menu mods** (none on a Mac, where the game's folder for them isn't known), with each one's archives for the sound index patterns below
+    let menu = if env.mac { vec![] } else { crate::net::menu(env.menu.as_deref(), game) };
+    let menu_archives: Vec<(String, PathBuf)> = menu.iter().flat_map(|x| x.facts.archives.iter().map(|a| (x.name.clone(), a.1.clone()))).collect();
+    mods.extend(menu);
     let fw: BTreeSet<String> = index.iter().filter(|s| framework(&s.unit)).filter_map(|s| s.module.clone()).collect();
     let net = crate::net::net(&mut mods, &env.net, &|f| have.contains(f), &fw, env.mac, None);
     for b in &net.breaks {
@@ -1254,6 +1264,11 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
             if looks.iter().any(|l| at(&rel, l)) && let Some(got) = packed(&p, &want).filter(|g| !g.is_empty()) { held.push((r, rel, got)) }
         }
     }
+    // ...and each Mods menu mod's, as if in archive/pc/mod, under a root past the last one, so nothing is offered for removal
+    for (k, (_, p)) in menu_archives.iter().enumerate() {
+        let rel = format!("archive/pc/mod/{}", name(p));
+        if looks.iter().any(|l| at(&rel, l)) && let Some(got) = packed(p, &want).filter(|g| !g.is_empty()) { held.push((roots.len() + k, rel, got)) }
+    }
     let ours = if held.is_empty() { BTreeMap::new() } else { vanilla(game, &want) };
     let mut flagged: Vec<(usize, &str)> = vec![];
     let applies = |p: &&Pattern| p.build.as_deref().is_none_or(|pb| build.as_deref().is_some_and(|b| cmp_ver(pb, b).is_eq()));
@@ -1273,10 +1288,13 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
             if flagged.contains(&(*r, rel.as_str())) { continue }
             flagged.push((*r, rel));
             let day = |t: i64| crate::remove::date(t / 864_000_000_000 - 134_774);       // FILETIME counts 100 ns from 1601
-            let (remove, mo2, vortex) = pieces(std::slice::from_ref(rel), Kin::Any);
+            let menu_mod = r.checked_sub(roots.len()).map(|k| &menu_archives[k].0);       // a Mods menu mod's, fixed in the game's Mods menu
+            let (remove, mo2, vortex) = if menu_mod.is_some() { Default::default() } else { pieces(std::slice::from_ref(rel), Kin::Any) };
             let file = rel.rsplit('/').next().unwrap_or(rel);
-            rows.push(Row { name: file.rsplit_once('.').map_or(file, |x| x.0).to_string(), nexus_id: None, version: None, status: Red, notes: vec![], remove, mo2, vortex,
-                            why: format!("{} Its copy is from {}, the game's from {} ({}, {}).", p.text, day(old[0].0), day(old[0].1), p.source, p.date) });
+            rows.push(Row { name: menu_mod.cloned().unwrap_or_else(|| file.rsplit_once('.').map_or(file, |x| x.0).to_string()), nexus_id: None, version: None, status: Red, notes: vec![], remove, mo2, vortex,
+                            why: format!("{} Its copy is from {}, the game's from {} ({}, {}).{}", p.text, day(old[0].0), day(old[0].1), p.source, p.date,
+                                         menu_mod.map_or(String::new(), |_| format!(" It's {file} in a Mods menu mod: disable that mod in the game's Mods menu if it's enabled. \
+                                                                                     The app can't tell whether it is, so this stays red while the mod is downloaded."))) });
         }
     }
     rows.sort_by_key(|r| (r.status, r.name.to_lowercase()));
@@ -1309,6 +1327,7 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
 pub fn text(r: &Report, source: &str, updated: &str) -> String {
     let mut s = format!("Game build {} (exe {}). Compatibility list {updated}, {source}.\n",
                         r.build.as_deref().unwrap_or("unknown"), r.exe.as_deref().unwrap_or("unknown"));
+    if r.net.menu > 0 { s += &format!("Mods menu: {} downloaded. {MENU_NOTE}\n", count(r.net.menu, "mod")) }
     if let Some((_, b)) = &r.banner { s += &format!("! {b}\n") }
     if !r.crash_reporter { s += &format!("{NO_CRASH_REPORTER} {}\n", nexus_url(CRASH_REPORTER)) }
     if let Some(l) = &r.last {
@@ -1328,8 +1347,9 @@ pub fn text(r: &Report, source: &str, updated: &str) -> String {
     }
     if !r.unlisted.is_empty() { s += &format!("Unlisted native plugins: {}\n", r.unlisted.join(", ")) }
     let n = &r.net;
-    if !(n.cores.is_empty() && n.overlaps.is_empty() && n.details.is_empty()) {
+    if !(n.cores.is_empty() && n.overlaps.is_empty() && n.details.is_empty() && n.notice.is_none()) {
         s += &format!("Framework Net: {}, {}, {} engine-reaching\n", count(n.cores.len(), "core"), count(n.overlaps.len(), "overlap"), n.engine);
+        if let Some(t) = &n.notice { s += &format!("\tnotice: {t}\n") }
         for (tag, rows) in [("core", &n.cores), ("overlap", &n.overlaps), ("detail", &n.details)] {
             for x in rows { s += &format!("\t{tag}: {}\n", x.title); for l in &x.lines { s += &format!("\t\t{l}\n") } }
         }
@@ -1402,7 +1422,7 @@ mod tests {
         notes = [{ build = "2.5", text = "Flickers at night", source = "Nexus comments", date = "2026-11-04" }]
     "#;
 
-    const NO_ENV: Env = Env { vc: None, wine: None, net: crate::net::List::EMPTY, mac: false };
+    const NO_ENV: Env = Env { vc: None, wine: None, net: crate::net::List::EMPTY, mac: false, menu: None };
 
     fn run(list: &str, game: [u16; 4], files: &[(&str, Option<[u16; 4]>)], name: &str, env: &Env) -> (Report, Vec<(String, Status)>) {
         let r = scan(&Manifest::parse(list).unwrap(), &install(name, game, files), &[], env).unwrap();
@@ -2033,6 +2053,96 @@ mod tests {
         assert_eq!(tv.remove, [("archive/pc/mod/##meme_tv.archive".to_string(), Part::Own), ("archive/pc/mod/##meme_tv.archive.xl".into(), Part::Kin)]);
         assert!(r.rows[3].remove.is_empty() && r.rows[3].mo2 == [name(&mo2)], "MO2's files are left to MO2");
         assert!(resolve(&game, "archive/pc/mod/*.archive/base/sound/event/eventsmetadata.json").is_none(), "older versions never match such a path");
+    }
+
+    /// A Public folder with what the game's Mods menu downloaded: `files` (path, content).
+    fn public(name: &str, files: &[(&str, &[u8])]) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("ccc-test-{name}-public-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for (rel, b) in files { fs::create_dir_all(root.join(rel).parent().unwrap()).unwrap(); fs::write(root.join(rel), b).unwrap() }
+        root
+    }
+
+    #[test]
+    fn mods_menu_mods() {
+        let lamp = rdar(&[("base/lamp.mesh", 1), ("base/pole.mesh", 1)]);
+        let game = install("menu", [2, 5, 0, 0], &[("red4ext/RED4ext.dll", Some([1, 31, 0, 0])), ("archive/pc/mod/Lights.archive", None), ("r6/scripts/Sorter/s.reds", None),
+                                                  ("r6/c77/Test/Shine/shine.archive", None)]);
+        fs::write(game.join("archive/pc/mod/Lights.archive"), &lamp).unwrap();
+        fs::write(game.join("r6/c77/Test/Shine/shine.archive"), rdar(&[("base/other.mesh", 1)])).unwrap();           // a creator's test copy
+        let public = public("menu", &[("mod.io/7/mods/101/Glow/glow.archive", &lamp), ("mod.io/7/mods/101/Glow/glow.archive.xl", b"{}"),   // JSON here: no ArchiveXL
+            ("mod.io/7/mods/202/bright.archive", &rdar(&[("base/lamp.mesh", 1)])), ("mod.io/7/mods/202/scripts/bright.redscripts", b"x"),
+            ("mod.io/7/mods/202/scripts/bright.redscripts.h64", b"x"), ("mod.io/8/mods/303/Mats/tweaks/mats.json", b"{}"),
+            ("mod.io/7/mods/404/readme.txt", b""), ("mod.io/7/metadata/state.json", b"{}")]);                              // nothing a mod loads, and never read
+        let env = Env { menu: Some(public.clone()), ..NO_ENV };
+        let run = |env: &Env| scan(&Manifest::parse(LIST).unwrap(), &game, &[], env).unwrap();
+        let r = run(&env);
+        let t = text(&r, "", "");
+        assert!(r.net.menu == 4 && t.contains("\nMods menu: 4 mods downloaded. Report only: the app never changes them and doesn't read which are enabled.\n"), "{t}");
+        let lines: Vec<(&str, &str)> = r.net.overlaps.iter().flat_map(|x| x.lines.iter().map(|l| (x.title.as_str(), l.as_str()))).collect();
+        let unknown = "only one copy takes effect, and which one isn't known for Mods menu mods.";
+        assert_eq!(lines, [("Lights and bright (Mods menu 202)", format!("Lights.archive and bright.archive hold 1 of the same game files: {unknown}").as_str()),
+                           ("Lights and Glow (Mods menu 101)", &format!("Lights.archive and glow.archive hold 2 of the same game files: {unknown}")),
+                           ("bright (Mods menu 202) and Glow (Mods menu 101)", &format!("bright.archive and glow.archive hold 1 of the same game files: {unknown} \
+                             The game allows only one replacer of a file to be active."))], "contained mods, compared only with Mods menu mods; Shine overlaps nothing");
+        assert_eq!(r.net.notice.as_deref(), Some("bright (Mods menu 202) and mats (Mods menu 303) ship compiled scripts or tweaks, which the app can't read, \
+                                                  so it can't check them against your script and tweak mods."));
+        assert!(t.contains("Framework Net: 0 cores, 3 overlaps, 0 engine-reaching\n\tnotice: bright (Mods menu 202) and mats") && t.contains("\toverlap: Lights and Glow (Mods menu 101)\n"), "{t}");
+        assert!(r.rows.iter().all(|x| x.status == Status::Green), "no verdict, and no ArchiveXL for an .archive.xl that's JSON: {t}");
+        // a dropped mod gets the same notes
+        let c = crate::candidate::Candidate { name: "Lamp".into(), files: vec![("archive/pc/mod/lamp.archive".into(), crate::candidate::Got::Index(vec![hash("base/lamp.mesh")], 1))], ..Default::default() };
+        let notes = crate::candidate::precheck(&r.installed, &crate::net::List::EMPTY, &c).notes;
+        assert!(notes.contains(&format!("With Glow (Mods menu 101): lamp.archive and glow.archive hold 1 of the same game files: {unknown}")), "{notes:?}");
+
+        // the notice needs a script or tweak mod to check them against, and a Mods menu mod that ships compiled scripts or tweaks
+        fs::remove_dir_all(game.join("r6/scripts")).unwrap();
+        assert!(run(&env).net.notice.is_none());
+        fs::create_dir_all(game.join("r6/tweaks")).unwrap();
+        fs::write(game.join("r6/tweaks/t.yaml"), "Items.X.price: 1\n").unwrap();
+        assert!(run(&env).net.notice.is_some_and(|n| n.starts_with("bright (Mods menu 202) and mats")));
+        for d in ["mod.io/7/mods/202/scripts", "mod.io/8"] { fs::remove_dir_all(public.join(d)).unwrap() }
+        let r = run(&env);
+        assert!(r.net.notice.is_none() && r.net.menu == 3);
+        // links and junctions aren't followed, whether to a mod folder or to the whole tree
+        #[cfg(unix)] {
+            std::os::unix::fs::symlink(public.join("mod.io/7/mods/101"), public.join("mod.io/7/mods/505")).unwrap();
+            fs::create_dir_all(public.join("Linked")).unwrap();
+            std::os::unix::fs::symlink(public.join("mod.io"), public.join("Linked/mod.io")).unwrap();
+            assert_eq!((run(&env).net.menu, run(&Env { menu: Some(public.join("Linked")), ..NO_ENV }).net.menu), (3, 1), "only Shine, in r6/c77");
+        }
+        for d in [&game, &public] { fs::remove_dir_all(d).unwrap() }
+    }
+
+    #[test]
+    fn mods_menu_mods_are_never_offered() {
+        let opus = "base/sound/soundbanks/sfx_container.opusinfo";
+        let game = install("menu-sound", [2, 5, 0, 0], &[("archive/pc/ep1/audio_2_soundbanks.archive", None), ("archive/pc/mod/hum.archive", None), ("r6/c77/Hum/Hum/hum.archive", None)]);
+        fs::write(game.join("archive/pc/ep1/audio_2_soundbanks.archive"), rdar(&[(opus, 20_741)])).unwrap();      // the game's own, from 2026-10-15
+        fs::write(game.join("archive/pc/mod/hum.archive"), rdar(&[("base/a.ent", 1)])).unwrap();                  // the same name, and nothing stale
+        fs::write(game.join("r6/c77/Hum/Hum/hum.archive"), rdar(&[(opus, 20_487)])).unwrap();                     // from 2026-02-03
+        let public = public("menu-sound", &[("mod.io/7/mods/55/Hum/hum.archive", &rdar(&[(opus, 20_487)]))]);
+        let r = scan(&Manifest::parse(BUILT_IN).unwrap(), &game, &[], &Env { menu: Some(public.clone()), ..NO_ENV }).unwrap();
+        let red: Vec<(&str, &str)> = r.rows.iter().filter(|x| x.status == Status::Red).map(|x| (x.name.as_str(), x.why.as_str())).collect();
+        let why = "Built for an older patch: replaces the game's sound index; causes missing sounds. Its copy is from 2026-02-03, the game's from 2026-10-15 \
+            (maintainer's 2.5 install, 2026-11-08). It's hum.archive in a Mods menu mod: disable that mod in the game's Mods menu if it's enabled. \
+            The app can't tell whether it is, so this stays red while the mod is downloaded.";
+        assert_eq!(red, [("Hum (Mods menu 55)", why), ("Hum (r6/c77/Hum)", why)], "red, as the same archive in archive/pc/mod would be");
+        assert!(r.rows.iter().all(|x| x.remove.is_empty() && x.mo2.is_empty() && x.vortex.is_empty()), "nothing offered, not even archive/pc/mod/hum.archive");
+        assert!(!text(&r, "", "").contains("can remove"));
+        for d in [&game, &public] { fs::remove_dir_all(d).unwrap() }
+    }
+
+    #[test]
+    fn nothing_changes_without_mods_menu_mods() {
+        let game = install("no-menu", [2, 5, 0, 0], &[("red4ext/RED4ext.dll", Some([1, 31, 0, 0])), ("archive/pc/mod/Lights.archive", None), ("archive/pc/mod/Lamps.archive", None),
+                                                     ("r6/scripts/SortA/a.reds", None), ("r6/scripts/SortB/b.reds", None)]);
+        for f in ["Lights", "Lamps"] { fs::write(game.join(format!("archive/pc/mod/{f}.archive")), rdar(&[("base/lamp.mesh", 1)])).unwrap() }
+        for f in ["SortA/a.reds", "SortB/b.reds"] { fs::write(game.join("r6/scripts").join(f), "@replaceMethod(Builder)\npublic func Sort() {}\n").unwrap() }
+        let public = public("no-menu", &[("mod.io/7/mods/101/readme.txt", b""), ("mod.io/7/metadata/x.archive", b""), ("Documents/y.archive", b"")]);   // no mod in it
+        let run = |env: &Env| text(&scan(&Manifest::parse(LIST).unwrap(), &game, &[], env).unwrap(), "", "");
+        let (without, with) = (run(&NO_ENV), run(&Env { menu: Some(public.clone()), ..NO_ENV }));
+        assert!(without == with && !with.contains("Mods menu") && with.contains("\toverlap: SortA and SortB\n") && !with.contains("Lamps.archive"), "{with}");
+        for d in [&game, &public] { fs::remove_dir_all(d).unwrap() }
     }
 
     #[test]
