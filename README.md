@@ -28,8 +28,6 @@ To have it check before every launch, see [Checking before every launch](#checki
 
 Grab the latest build from the [Releases](../../releases) page. Windows builds are currently unsigned: see the [Code signing policy](#code-signing-policy).
 
-**Upcoming: v2.51.0.** The next release adds the check for [mods from the game's Mods menu](#mods-from-the-games-mods-menu). It's finished and waits for the core framework mods to be updated for game patch 2.51, so it can ship with a compatibility list for that patch. Until then the latest release is v2.1.0, which doesn't have this check.
-
 - **Windows:** `CyberpunkModCompatibilityChecker-windows.exe`
 - **Linux:** `CyberpunkModCompatibilityChecker-linux` (run `chmod +x CyberpunkModCompatibilityChecker-linux` once)
 - **macOS (Apple silicon):** `CyberpunkModCompatibilityChecker-macos.zip` holds `Cyberpunk Mod Compatibility Checker.app` (see [macOS](#macos))
