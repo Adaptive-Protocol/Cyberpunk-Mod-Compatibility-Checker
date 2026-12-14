@@ -1,11 +1,12 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 //! Cyberpunk Mod Compatibility Checker: warns before launch about installed mods likely to break on the current game build.
-//! Offline: it never connects to anything. It changes files only when the user asks (remove.rs).
+//! Offline: it never connects to anything. It changes files only when the user asks (remove.rs), or brings it a newer list (update.rs).
 mod check;
 mod locate;
 mod candidate;
 mod net;
 mod remove;
+mod update;
 
 use check::{Manifest, Part, Report, Status, count};
 use eframe::egui::{self, Align, Color32, Layout, RichText, ThemePreference};
@@ -17,7 +18,7 @@ const ABOUT: &str = concat!("Cyberpunk Mod Compatibility Checker v", env!("CARGO
     It changes files only when you ask: Back up and remove moves a broken mod into _mod_backups in your game folder, \
     and Delete removes it for good. Both show every file first, and neither touches the game's own files or the frameworks. \
     Each scan also checks your backups: when a newer version of a backed-up mod is installed, it offers to delete the obsolete backup.\n\n\
-    The compatibility list is curated by the maintainer and built into each release. A newer compat.toml or net.toml placed next to the app is used instead. \
+    The compatibility list is curated by the maintainer and built into each release. A newer compat.toml or net.toml dropped on the window (see Updates) is used instead. \
     Besides your mods (for archives, only their file index), the app reads the logs from your last launch (RED4ext's, redscript's, your mods' own, and Advanced Crash Reporter's if you use it) \
     and, on Windows, the version of the Visual C++ runtime.\n\n\
     Crash and freeze reports come from Advanced Crash Reporter by Akiway (nexusmods.com/cyberpunk2077/mods/34403), when it's installed. \
@@ -53,6 +54,10 @@ const PRE_TIP: &str = "Check a mod you haven't installed yet";
 const PRE_INFO: &str = "Drop a mod's .7z or .zip here, or the folder of an extracted one, and it's checked against your install before you install it. \
     Nothing is installed, extracted or run: the archive is read in memory, and the mod's files stay where they are. \
     A check can't see what two mods do once the game is running, so it never calls a mod safe.";
+const UPDATES_TIP: &str = "The lists in use, and where to drop a newer one";
+const UPDATES_INFO: &str = "Between releases, the maintainer may publish a newer compat.toml or net.toml on the Nexus page. Drop it here, or anywhere on \
+    this window, and it replaces the one in use, for good. The app never downloads anything itself. An older or unreadable file is refused.";
+const UPDATES_DROP: &str = "Drop a newer compat.toml or net.toml here";
 const PRE_DROP: &str = "Drop a mod's .7z, .zip or folder here";
 
 type Job = JoinHandle<Result<Report, String>>;
@@ -134,6 +139,8 @@ struct App {
     n_backups: usize,
     notice: Option<(bool, String)>,      // (succeeded, what happened) after a file action
     pre: Option<PreWin>,                 // the Pre-install check window, while open
+    updates: bool,                       // the Updates window is open
+    updated: Option<(bool, String)>,     // (taken, what happened) for the last list dropped in
     checks: BTreeMap<String, Checked>,   // each Candidate's last pre-install check, by mod name
     launch: Option<Arc<AtomicBool>>,     // --launch: set to start the game once the window closes
     auto: bool,                          // --launch: the first scan hasn't been judged yet
@@ -146,17 +153,58 @@ impl App {
         if let Some(s) = start { game = s.display().to_string() }   // a folder dropped onto the exe
         else if !locate::is_game(Path::new(&game)) && let Some(g) = locate::find_game() { game = g.display().to_string() }
         if mo2.is_empty() && let Some(m) = locate::find_mo2(Path::new(&game)) { mo2 = m.display().to_string() }
-        let dir = exe_dir();
-        let (list, source, warning) = Manifest::load(dir.as_deref());
-        let (net, net_source, w2) = net::List::load(dir.as_deref());
-        let warning = [warning, w2].into_iter().flatten().reduce(|a, b| format!("{a}\n{b}"));
+        let (list, source, net, net_source, warning) = lists();
         let checks = cc.storage.and_then(|s| eframe::get_value(s, "checks")).unwrap_or_default();
         let mut app = Self { game, mo2, filter: String::new(), list, net, source, net_source, warning, report: None, job: None, theme: None,
-                             removal: None, backups: None, discard: None, obsolete: None, asked: vec![], n_backups: 0, notice: None, pre: None, checks,
+                             removal: None, backups: None, discard: None, obsolete: None, asked: vec![], n_backups: 0, notice: None, pre: None, updates: false, updated: None, checks,
                              auto: launch.is_some(), launch };
-        app.pre = cand.map(PreWin::start);      // a mod archive dropped onto the app
+        match cand {                            // dropped onto the app: a newer list, or a mod archive
+            Some(c) if check::ext(&c, &["toml"]) => return { app.take(&c); app },
+            c => app.pre = c.map(PreWin::start),
+        }
         app.rescan();
         app
+    }
+
+    /// **Updates**: takes in a list the player dropped or chose, then reloads the lists and scans again.
+    fn take(&mut self, p: &Path) {
+        let r = update::dir().ok_or_else(|| "The app's folder couldn't be found. Nothing was changed.".to_string())
+            .and_then(|d| update::install(p, &d, &self.list.updated, &self.net.updated));
+        (self.list, self.source, self.net, self.net_source, self.warning) = lists();
+        (self.updates, self.updated) = (true, Some(match r { Ok(t) => (true, t), Err(t) => (false, t) }));
+        self.rescan();
+    }
+
+    fn updates_window(&mut self, ctx: &egui::Context) {
+        if !self.updates { return }
+        let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty());
+        let (mut open, mut pick) = (true, None);
+        egui::Window::new("Updates").open(&mut open).default_width(640.0).collapsible(false).show(ctx, |ui| {
+            ui.weak(UPDATES_INFO);
+            ui.add_space(4.0);
+            let frame = egui::Frame::new().fill(if hovering { NET.gamma_multiply(0.25) } else { ui.visuals().faint_bg_color }).inner_margin(10.0).corner_radius(4.0);
+            frame.show(ui, |ui| ui.horizontal(|ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(UPDATES_DROP).strong());
+                if ui.button("Choose file…").clicked() { pick = rfd::FileDialog::new().add_filter("List", &["toml"]).pick_file() }
+            }));
+            if let Some((ok, t)) = &self.updated { ui.add_space(4.0); ui.colored_label(if *ok { OK } else { BAD }, t); }
+            ui.add_space(6.0);
+            let builds = self.list.build.iter().map(|b| if b.confirmed { b.game.clone() } else { format!("{} (draft)", b.game) }).collect::<Vec<_>>().join(", ");
+            egui::Grid::new("lists").num_columns(4).spacing([16.0, 6.0]).striped(true).show(ui, |ui| {
+                for h in ["List", "Dated", "Covers", "In use"] { ui.strong(h); }
+                ui.end_row();
+                for (what, date, covers, source) in [("Compatibility list (compat.toml)", &self.list.updated, format!("game {builds}"), self.source),
+                                                    ("Framework Net list (net.toml)", &self.net.updated, count(self.net.core.len(), "core"), self.net_source)] {
+                    ui.label(what); ui.label(date); ui.label(covers); ui.label(source);
+                    ui.end_row();
+                }
+            });
+            if let Some(w) = &self.warning { ui.add_space(4.0); ui.colored_label(Color32::YELLOW, w); }
+            if let Some(d) = update::dir() { ui.add_space(4.0); ui.weak(format!("Newer lists are kept in {}", d.display())); }
+        });
+        self.updates = open;
+        if let Some(p) = pick { self.take(&p) }
     }
 
     /// Scans on a background thread, so a slow drive never freezes the window.
@@ -477,7 +525,7 @@ impl App {
         let (inst, nl) = (r.installed.clone(), &self.net);
         let done = w.poll(&inst, nl);
         if w.busy() { ctx.request_repaint_after(Duration::from_millis(50)) }
-        if !w.busy() && let Some(f) = ctx.input(|i| i.raw.dropped_files.iter().find_map(|d| d.path.clone())) { w = PreWin::start(f) }
+        if !w.busy() && let Some(f) = ctx.input(|i| i.raw.dropped_files.iter().find_map(|d| d.path.clone())).filter(|f| !check::ext(f, &["toml"])) { w = PreWin::start(f) }
         let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty());
         let (mut open, mut toggle) = (true, None);              // toggle: (step, group, option, ticked)
         let wide = (ctx.screen_rect().width() - 180.0).clamp(300.0, 980.0);
@@ -601,7 +649,12 @@ impl App {
     }
 }
 
-fn exe_dir() -> Option<PathBuf> { env::current_exe().ok()?.parent().map(Path::to_path_buf) }
+/// Both lists as `update::dir` holds them, or built in: each with where it came from, and any warnings.
+fn lists() -> (Manifest, &'static str, net::List, &'static str, Option<String>) {
+    let dir = update::dir();
+    let ((list, source, w), (net, net_source, w2)) = (Manifest::load(dir.as_deref()), net::List::load(dir.as_deref()));
+    (list, source, net, net_source, [w, w2].into_iter().flatten().reduce(|a, b| format!("{a}\n{b}")))
+}
 
 /// The backup folder's full path, with Open folder once it exists. Returns true when Open folder is pressed.
 fn folder_row(ui: &mut egui::Ui, label: &str, game: &Path) -> bool {
@@ -699,6 +752,7 @@ impl eframe::App for App {
             if self.report.as_ref().is_some_and(Result::is_ok) && ui.button("Pre-install check…").on_hover_text(PRE_TIP).clicked() && self.pre.is_none() {
                 self.pre = Some(PreWin::default());
             }
+            if ui.button("Updates").on_hover_text(UPDATES_TIP).clicked() { self.updates = true }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.horizontal(egui::widgets::global_theme_preference_buttons);
                 ui.separator();
@@ -766,6 +820,9 @@ impl eframe::App for App {
         self.updates_dialog(ctx);
         self.backups_window(ctx);
         self.pre_window(ctx);
+        // a list dropped anywhere on the window goes to Updates
+        if let Some(f) = ctx.input(|i| i.raw.dropped_files.iter().find_map(|d| d.path.clone())).filter(|f| check::ext(f, &["toml"])) { self.take(&f) }
+        self.updates_window(ctx);
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
@@ -778,10 +835,8 @@ impl eframe::App for App {
 fn main() -> eframe::Result {
     let args: Vec<String> = env::args().skip(1).collect();
     if let Some(mode @ ("--report" | "--precheck")) = args.first().map(String::as_str) {    // headless: nothing opens, nothing changes
-        let dir = exe_dir();
-        let (list, source, warning) = Manifest::load(dir.as_deref());
-        let (net, net_source, w2) = net::List::load(dir.as_deref());
-        for w in [warning, w2].into_iter().flatten() { eprintln!("{w}") }
+        let (list, source, net, net_source, warning) = lists();
+        if let Some(w) = warning { eprintln!("{w}") }
         let game = |i: usize| args.get(i).map(PathBuf::from).or_else(locate::find_game).unwrap_or_default();
         let out = if mode == "--report" {       // --report <game folder> [MO2 instance folder]
             args.get(2).map_or(Ok(vec![]), |m| locate::mo2_mods(Path::new(m))).and_then(|m| check::check(&list, &net, &game(1), &m))

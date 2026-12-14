@@ -72,7 +72,7 @@ impl List {
     pub fn load(dir: Option<&Path>) -> (Self, &'static str, Option<String>) {
         let Some(p) = dir.map(|d| d.join("net.toml")).filter(|p| p.is_file()) else { return (BUILT.clone(), "built in", None) };
         match read(&p, 4 << 20).ok_or_else(|| "unreadable".to_string()).and_then(|b| Self::parse(&String::from_utf8_lossy(&b))) {
-            Ok(l) if l.updated > BUILT.updated => (l, "from the net.toml next to the app", None),
+            Ok(l) if l.updated > BUILT.updated => (l, if cfg!(target_os = "macos") { "from the net.toml in the app's settings folder" } else { "from the net.toml next to the app" }, None),
             Ok(_) => (BUILT.clone(), "built in", Some(format!("{} is older than the built-in Net list, so it was ignored.", p.display()))),
             Err(e) => (BUILT.clone(), "built in", Some(format!("{} couldn't be read ({e}), so the built-in Net list is used.", p.display()))),
         }

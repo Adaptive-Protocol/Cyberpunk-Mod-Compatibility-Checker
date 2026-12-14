@@ -154,7 +154,11 @@ The app then opens **Updated mods detected**, which lists each obsolete backup w
 
 The list is [`compat.toml`](compat.toml). It holds the game builds it covers, the frameworks with the lowest working version per build, and the mods that lean on them, with any known problems and where each report came from. It's built into every release. [`net.toml`](net.toml) is the second list, for the [Framework Net](#the-framework-net): the shared cores, their versions by fingerprint, and the mods in each one's suite.
 
-Between releases, the maintainer may publish a newer `compat.toml` or `net.toml` on the Nexus page. Put it next to the exe. The app uses it if its `updated` date is newer than the built-in list's, and tells you if it couldn't read it. The header line names the date of each list and where it came from.
+Between releases, the maintainer may publish a newer `compat.toml` or `net.toml` on the Nexus page. Drop it anywhere on the app's window, or open **Updates** in the menu bar and press **Choose file…**. If it's a valid list with a newer `updated` date than the one in use, the app copies it next to the exe in place of the old one (on a Mac, into the app's settings folder), scans again and keeps using it from then on. An older or unreadable file is refused with the reason and nothing is written, and if the app's folder can't be written the message names it. Nothing is downloaded: you bring the file. Putting the file next to the exe by hand still works. **Updates** also shows both lists in use, their dates and where each came from.
+
+![The Updates window after a newer compatibility list was dropped in](docs/screenshots/v2.51.1/1-updates.png)
+
+The header line names the date of each list and where it came from.
 
 The list is maintained with a Claude agent ([`.claude/agents/compat-bridge.md`](.claude/agents/compat-bridge.md)). After a game patch, a framework or mod update, or a bug report a player posted on Nexus, it reads the release notes or the report and proposes an update for the maintainer to review. A single report changes nothing until it's confirmed, and no reporter's name or personal details go into the repo. The agent runs on the maintainer's side and is not part of the app. A build stays a draft until the maintainer has run the game on it.
 
