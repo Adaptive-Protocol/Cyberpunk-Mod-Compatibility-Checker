@@ -441,7 +441,7 @@ pub fn precheck(inst: &Installed, nl: &net::List, c: &Candidate) -> Pre {
     }
     // native code made for a later game patch than the installed one (RED4ext 1.32.0 asks for 2.51)
     for (d, g) in &placed {
-        if let (Got::Native(Some(n)), Some(b)) = (g, &inst.build) && crate::check::too_new(n, b) {
+        if let (Got::Native(Some(n)), Some(b)) = (g, &inst.build) && !inst.mac && crate::check::too_new(n, b) {
             p.breaks.push(format!("It's for game patch {n} or newer ({d}), and your game is {b}, so it won't start: get the release made for game {b}, or update the game first."));
         }
     }
@@ -629,6 +629,8 @@ mod tests {
         let on = |b: &str| precheck(&Installed { game: dir.join("no-game"), build: Some(b.into()), ..Default::default() }, &net::List::EMPTY, &c).breaks;
         assert_eq!(on("2.5"), ["It's for game patch 2.51 or newer (red4ext/RED4ext.dll), and your game is 2.5, so it won't start: get the release made for game 2.5, or update the game first."]);
         assert!(on("2.5.1").is_empty() && on("2.51").is_empty());
+        // no RED4ext runs on a Mac
+        assert!(precheck(&Installed { game: dir.join("no-game"), build: Some("2.5".into()), mac: true, ..Default::default() }, &net::List::EMPTY, &c).breaks.is_empty());
         fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -178,31 +178,35 @@ pub fn cmp_ver(a: &str, b: &str) -> Ordering {
     (0..a.len().max(b.len())).map(|i| a.get(i).unwrap_or(&0).cmp(b.get(i).unwrap_or(&0))).find(|o| o.is_ne()).unwrap_or(Ordering::Equal)
 }
 
-/// A game patch, as CDPR names it ("2.51" is 2.5 hotfix 1) or as Cyberpunk2077.exe's product version holds it ("2.5.1", or
-/// "2.51.0"), as [major, minor, hotfix], so every form compares the same.
+/// A game patch, as CDPR names it ("2.51" is 2.5 hotfix 1, "2.01" is 2.0 hotfix 1) or as Cyberpunk2077.exe's product version
+/// holds it ("2.5.1", or "2.51.0"), as [major, minor, hotfix], so every form compares the same.
 pub fn patch(v: &str) -> [u64; 3] {
     let p = parts(v);
     let g = |i: usize| p.get(i).copied().unwrap_or(0);
-    if g(1) >= 10 && g(2) == 0 { [g(0), g(1) / 10, g(1) % 10] } else { [g(0), g(1), g(2)] }
+    let two = v.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty()).nth(1).is_some_and(|s| s.len() == 2);
+    if two && g(2) == 0 { [g(0), g(1) / 10, g(1) % 10] } else { [g(0), g(1), g(2)] }
 }
 
 /// The game patch a native file says it needs, from its own message "... ensure your game is updated to patch 2.51 or newer"
 /// (RED4ext's, in UTF-16), as written there.
 pub fn needs_patch(b: &[u8]) -> Option<String> {
-    let k: Vec<u8> = "updated to patch ".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let k: Vec<u8> = "ensure your game is updated to patch ".encode_utf16().flat_map(u16::to_le_bytes).collect();
     let i = b.windows(k.len()).position(|w| w == k)? + k.len();
     let s: String = char::decode_utf16(b[i..].chunks_exact(2).take(12).map(|c| u16::from_le_bytes([c[0], c[1]]))).map_while(Result::ok)
         .take_while(|c| c.is_ascii_alphanumeric() || *c == '.').collect();
-    s.starts_with(|c: char| c.is_ascii_digit()).then_some(s)
+    let s = s.trim_end_matches('.');
+    s.starts_with(|c: char| c.is_ascii_digit()).then(|| s.to_string())
 }
 
 /// Is a native file whose message asks for game patch `need` (see `needs_patch`) too new for game `build`?
 pub fn too_new(need: &str, build: &str) -> bool { patch(need) > patch(build) }
 
 /// (file version, product version) from a Windows exe or dll's VS_FIXEDFILEINFO, as four numbers each.
-pub fn pe_version(path: &Path) -> Option<([u64; 4], [u64; 4])> {
+pub fn pe_version(path: &Path) -> Option<([u64; 4], [u64; 4])> { pe_version_in(&read(path, 512 << 20)?) }
+
+/// The same, from the file's bytes.
+pub fn pe_version_in(b: &[u8]) -> Option<([u64; 4], [u64; 4])> {
     const SIG: [u8; 8] = [0xBD, 0x04, 0xEF, 0xFE, 0, 0, 1, 0];   // signature + structure version 1.0
-    let b = read(path, 512 << 20)?;
     let i = b.windows(8).position(|w| w == SIG)?;
     let d = |k: usize| b.get(i + 8 + 4 * k..i + 12 + 4 * k).map(|s| u64::from(u32::from_le_bytes(s.try_into().unwrap())));
     let four = |hi: u64, lo: u64| [hi >> 16, hi & 0xffff, lo >> 16, lo & 0xffff];
@@ -1221,9 +1225,10 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
         if e.detect.iter().all(|d| find(d).is_none()) { if fw { state.insert(&e.name, None); } continue }
         installed.push(e);
         let native = e.detect.first().and_then(|d| find(d)).filter(|p| p.is_file() && ext(p, &["dll", "exe", "asi"]));
-        let version = native.as_deref().and_then(pe_version).map(|(f, _)| show([f[0], f[1], f[2], 0], 3)).or_else(|| e.detect.first().and_then(|d| meta_of(d).0));
+        let bytes = native.and_then(|p| read(&p, 512 << 20));
+        let version = bytes.as_deref().and_then(pe_version_in).map(|(f, _)| show([f[0], f[1], f[2], 0], 3)).or_else(|| e.detect.first().and_then(|d| meta_of(d).0));
         // a release made for a later game patch than this one, by its own "updated to patch X or newer" message (RED4ext's)
-        let newer = native.filter(|_| build.is_some()).and_then(|p| read(&p, 64 << 20)).and_then(|x| needs_patch(&x)).filter(|n| too_new(n, &b));
+        let newer = bytes.as_deref().filter(|_| build.is_some()).and_then(needs_patch).filter(|n| too_new(n, &b));
         let folders: Vec<String> = e.detect.iter().filter_map(|d| mod_folder(d)).collect();
         claimed.extend(folders.iter().cloned());
         let refusal = refused.iter().find(|r| folders.contains(&r.folder));
@@ -1472,10 +1477,12 @@ pub(crate) mod tests {
     #[test]
     fn red4ext_for_a_later_patch() {
         // CDPR's "2.51" and both forms the exe's product version may take
-        assert_eq!(["2.51", "2.5.1", "2.51.0", "2.5", "2.12a"].map(patch), [[2, 5, 1], [2, 5, 1], [2, 5, 1], [2, 5, 0], [2, 1, 2]]);
+        assert_eq!(["2.51", "2.5.1", "2.51.0", "2.5", "2.12a", "2.01"].map(patch), [[2, 5, 1], [2, 5, 1], [2, 5, 1], [2, 5, 0], [2, 1, 2], [2, 0, 1]]);
+        assert!(too_new("2.1", "2.01") && !too_new("2.02", "2.1"));
         assert!(too_new("2.51", "2.5") && too_new("2.6", "2.51") && ![("2.51", "2.5.1"), ("2.51", "2.51"), ("2.5", "2.5"), ("2.51", "2.6")].iter().any(|(n, b)| too_new(n, b)));
         assert_eq!(needs_patch(&[&b"MZ\0"[..], &red4ext_says("2.51")].concat()).as_deref(), Some("2.51"));     // at an odd offset too
         assert_eq!(needs_patch(b"ensure your game is updated to patch 2.51 or newer"), None);                    // only RED4ext's UTF-16 message
+        assert_eq!([needs_patch(&red4ext_says("%s")), needs_patch(&red4ext_says("2.6."))], [None, Some("2.6".into())]);
         for (game, red) in [([2, 5, 0, 0], true), ([2, 5, 1, 0], false), ([2, 51, 0, 0], false)] {
             let dir = install(&format!("r4-{}-{}", game[1], game[2]), game, &[("red4ext/RED4ext.dll", Some([1, 32, 0, 0]))]);
             let dll = dir.join("red4ext/RED4ext.dll");
