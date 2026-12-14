@@ -216,6 +216,7 @@ name = "PhotoMode-EX"
 nexus_id = 18839
 detect = ["red4ext/plugins/PhotoModeEx/PhotoModeEx.dll"]
 needs = ["RED4ext"]
+notes = [{ build = "2.5.1", text = "Version 1.5.0 closes the game at launch on patch 2.51: \"Failed to find the address for the hash (3043759683) provided by the plugin\". It needs an update for 2.51; remove it until then.", source = "the maintainer's 2.51 install", date = "2026-12-14" }]
 
 # 2026-11-08: two mods built before 2.5 replaced the game's sound index files and muted menu, footstep, tire and ambient
 # sounds on the maintainer's 2.5 install until they were moved out. These files change with most patches.
@@ -279,12 +280,3 @@ none = ["r6/scripts/WEAVE/*.reds"]
 text = "EquipmentEx.reds is WEAVE's version of it, but WEAVE's scripts aren't installed. redscript can't compile that file without them, which stops every script mod. Install Equipment-EX again, or WEAVE."
 source = "maintainer's 2.5 install, redscript log of 2026-11-04; WEAVE 1.6.4 file"
 date = "2026-12-04"
-
-[[pattern]]
-name = "PhotoModeEx"
-all = ["red4ext/plugins/PhotoModeEx"]
-build = "2.5.1"
-remove = ["red4ext/plugins/PhotoModeEx"]
-text = "PhotoModeEx 1.5.0 closes the game at launch on patch 2.51: \"Failed to find the address for the hash (3043759683) provided by the plugin\". It needs an update for 2.51; remove it until then."
-source = "the maintainer's 2.51 install"
-date = "2026-12-14"

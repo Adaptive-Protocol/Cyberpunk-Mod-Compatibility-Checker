@@ -6,7 +6,7 @@ Draft, list 2.51.1, 2026-12-14. Patch 2.51 came out on 2026-12-08. No launch tes
 
 **Still on 2.5?** Keep RED4ext 1.31.x: 1.32.0 asks for patch 2.51 or newer. From v2.51.1 the app shows it red on 2.5.
 
-**Known problems on 2.51:** Mod Settings 0.2.38, Drive an Aerial Vehicle 3.5.0 and PhotoModeEx 1.5.0 each close the game at launch ("Failed to find the address for the hash"), so remove each until it's updated (source: the maintainer's 2.51 install, 2026-12-14).
+**Known problems on 2.51:** Mod Settings 0.2.38, Drive an Aerial Vehicle 3.5.0 and PhotoMode-EX 1.5.0 each close the game at launch ("Failed to find the address for the hash"), so remove each until it's updated (source: the maintainer's 2.51 install, 2026-12-14).
 
 **Not confirmed for 2.51:** Input Loader and ReFRACT have no release that names 2.51, so they show gray. redscript, RedFileSystem, Native Settings UI and Audioware are checked for presence only.
 
