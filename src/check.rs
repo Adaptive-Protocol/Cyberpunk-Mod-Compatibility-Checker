@@ -1188,7 +1188,7 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
         (Some(e), _) if !e.confirmed => Some((false, format!("The list for game {b} is a draft that hasn't passed a launch test yet, so nothing is marked OK."))),
         (Some(_), _) => None,
         (None, Some(l)) if cmp_ver(&b, l).is_gt() => Some((true, format!(
-            "Your game ({b}) is newer than this compatibility list (up to {l}). Frameworks aren't confirmed for it yet, so hold off on launching with mods until the list is updated."))),
+            "Your game ({b}) is newer than this compatibility list (up to {l}). Frameworks aren't confirmed for it yet, so hold off on launching with mods until the list is updated. Red rows come from problems seen on earlier game builds."))),
         (None, _) => Some((true, format!("This compatibility list doesn't cover game {b}, so nothing can be confirmed."))),
     };
 
@@ -1472,7 +1472,8 @@ mod tests {
     #[test]
     fn newer_game_than_list() {
         let (r, v) = verdicts([2, 6, 0, 0], &[("red4ext/RED4ext.dll", Some([1, 31, 0, 0])), ("bin/x64/plugins/cyber_engine_tweaks.asi", Some([1, 38, 1, 0]))], "new");
-        assert!(r.banner.unwrap().1.contains("newer than this compatibility list"));
+        let b = r.banner.unwrap().1;
+        assert!(b.contains("newer than this compatibility list") && b.ends_with(" Red rows come from problems seen on earlier game builds."));
         assert_eq!(v, [("CET".into(), Status::Red), ("RED4ext".into(), Status::Gray)]);
     }
 
