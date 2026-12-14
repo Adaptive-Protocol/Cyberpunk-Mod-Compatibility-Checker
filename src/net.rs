@@ -1,6 +1,6 @@
 //! The **Framework Net** (CONTEXT.md): what each mod needs and changes, read from its own files, and what that means
 //! together. Read-only, like check.rs. A row is red only for a certain break; an **Overlap** is a neutral note.
-use crate::check::{Hook, Reds, Script, cmp_ver, count, ext, files, key, list, read, resolve, walk, wild};
+use crate::check::{Hook, Reds, Script, cmp_ver, count, ext, files, key, list, name, read, resolve, walk, wild};
 use serde::Deserialize;
 use std::{collections::{BTreeMap, BTreeSet}, fs, io::{self, Read, Seek, SeekFrom}, path::{Path, PathBuf}, sync::LazyLock};
 
@@ -135,6 +135,7 @@ pub struct Facts {
     pub files: BTreeMap<u64, String>,           // game files in its archives -> the archive
     pub prints: Vec<(String, u64)>,             // each archive's fingerprint
     pub uses: BTreeSet<&'static str>,           // frameworks its file types need
+    pub compiled: bool,                         // a **Mods menu mod**'s compiled scripts or tweaks, which can't be read
 }
 
 impl Facts {
@@ -273,7 +274,7 @@ pub fn missing(mods: &[String], declared: &[&str]) -> String {
 
 /// One mod as the Net sees it: its name, where it is (root, as in check.rs), its **Mod entries** and its facts.
 #[derive(Debug, Default, Clone)]
-pub struct Mod { pub name: String, pub root: usize, pub entries: Vec<String>, pub facts: Facts, pub reach: Option<(Reach, String)>, pub version: Option<String> }   // reach: the list's correction and why; version: MO2's
+pub struct Mod { pub name: String, pub root: usize, pub entries: Vec<String>, pub facts: Facts, pub reach: Option<(Reach, String)>, pub version: Option<String>, pub menu: bool }   // reach: the list's correction and why; version: MO2's; menu: a **Mods menu mod**
 
 /// A row in the Net's group: a title, the lines under it, and the mods it's about (by index).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -293,8 +294,10 @@ pub struct Installed {
     pub clashes: Vec<crate::check::Pattern>,    // the list's file-reading patterns for this game build
 }
 
+/// The Net: its rows, its certain breaks, how many mods are engine-reaching and how many are **Mods menu mods**, and a
+/// notice naming those whose compiled scripts or tweaks can't be checked against the script and tweak mods.
 #[derive(Debug, Default)]
-pub struct Net { pub cores: Vec<Row>, pub overlaps: Vec<Row>, pub details: Vec<Row>, pub breaks: Vec<Break>, pub engine: usize }
+pub struct Net { pub cores: Vec<Row>, pub overlaps: Vec<Row>, pub details: Vec<Row>, pub breaks: Vec<Break>, pub engine: usize, pub menu: usize, pub notice: Option<String> }
 
 /// Groups the install's mod entries into mods: one per Mod Organizer 2 mod, else by the owner Vortex records, else by
 /// name (X.archive, X.xl and r6/scripts/X are one mod). `skip` leaves out frameworks.
@@ -325,6 +328,34 @@ pub fn mods(roots: &[&Path], entries: &[Vec<String>], scripts: &[Script], owner:
     }
     let mut v: Vec<Mod> = by.into_values().collect();
     for m in &mut v { m.reach = nl.reach_of(&m.entries) }
+    v
+}
+
+/// The **Mods menu mods**: each folder the game's built-in Mods menu downloaded a mod into, mod.io/<id>/mods/<mod id>
+/// under `public` (see locate::public), and each creator's test copy of that layout in the game folder's r6/c77. One
+/// holds a folder of .archive files (an .archive.xl there is JSON), compiled scripts (scripts/*.redscripts) or tweaks
+/// (tweaks/*.json). Only the archives' indexes are read, for **Overlaps**: compiled scripts and tweaks can't be, and
+/// neither is whether the menu enabled the mod. Its real name isn't read either, so it goes by the folder its archives
+/// are in (else an archive's, script's or tweak's own name) and its mod folder. It has no **Mod entries**, so nothing
+/// ever offers it for removal. Links and junctions aren't followed.
+pub fn menu(public: Option<&Path>, game: &Path) -> Vec<Mod> {
+    let plain = |root: &Path, path: &[&str]| path.iter().fold(vec![root.to_path_buf()], |v, part| v.iter().flat_map(|d| fs::read_dir(d).into_iter().flatten().flatten())
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()) && (*part == "*" || e.file_name().eq_ignore_ascii_case(part))).map(|e| e.path()).collect());   // `*`: any folder
+    let found = public.into_iter().flat_map(|p| plain(p, &["mod.io", "*", "mods", "*"])).map(|d| (d, "Mods menu ")).chain(plain(game, &["r6", "c77", "*"]).into_iter().map(|d| (d, "r6/c77/")));
+    let mut v: Vec<Mod> = found.filter_map(|(d, at)| {
+        let (mut m, mut names) = (Mod { root: usize::MAX, menu: true, ..Default::default() }, vec![]);    // names: (not an archive's, name)
+        let stem = |f: &Path| f.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+        walk(&d, 0, &mut |f: PathBuf| {
+            if ext(&f, &["archive"]) {
+                let Ok(rel) = f.strip_prefix(&d).map(|x| x.to_string_lossy().replace('\\', "/")) else { return };
+                names.push((false, rel.split_once('/').map_or_else(|| stem(&f), |x| x.0.to_string())));
+                m.facts.archives.push((rel, f));
+            } else if ext(&f, &["redscripts"]) || ext(&f, &["json"]) && f.parent().is_some_and(|p| name(p).eq_ignore_ascii_case("tweaks")) { names.push((true, stem(&f))); m.facts.compiled = true }
+        });
+        m.name = format!("{} ({at}{})", names.into_iter().min_by_key(|(code, n)| (*code, n.to_lowercase()))?.1, name(&d));
+        Some(m)
+    }).collect();
+    v.sort_by_key(|m| m.name.to_lowercase());
     v
 }
 
@@ -444,13 +475,27 @@ pub fn net(mods: &mut [Mod], nl: &List, has: &dyn Fn(&str) -> bool, fw: &BTreeSe
         n.cores.push(Row { title: format!("{}: archive core, {}{}, {}", core.name, reach(r), version(core, &mods[c]).map(|v| format!(", version {v}")).or_else(|| mods[c].version.as_ref().map(|v| format!(", version {v} (from MO2)"))).unwrap_or_default(), count(us.len(), "suite mod")), lines: [us, vec![format!("Listed from {}, {}", core.source, core.date)]].concat(), mods: [c].into_iter().chain(ids).collect() });
     }
     n.cores.sort_by_key(|r| r.title.to_lowercase());
-    // overlaps: every engine-reaching mod against the others, and contained mods within their own suite
-    let engine: Vec<bool> = mods.iter().map(|m| m.reach() == Reach::Engine).collect();
-    n.engine = engine.iter().filter(|e| **e).count();
+    // overlaps: every engine-reaching mod against the others, contained mods within their own suite, and every Mods menu mod's archives against all
+    let (engine, menu): (Vec<bool>, Vec<bool>) = mods.iter().map(|m| (m.reach() == Reach::Engine, m.menu)).unzip();
+    (n.engine, n.menu) = (engine.iter().filter(|e| **e).count(), menu.iter().filter(|m| **m).count());
     // a Candidate is checked against every mod, since one mod against the rest is cheap and its overlaps are the point
-    let pair = |i: usize, j: usize| match cand { Some(c) => i == c || j == c, None => engine[i] && engine[j] || suite[i].is_some() && suite[i] == suite[j] };
-    for i in (0..mods.len()).filter(|&i| cand.is_some() || engine[i] || suite[i].is_some()) { mods[i].facts.read_archives() }
-    overlaps(mods, &pair, cand.is_none(), &|i, j| patch[i] != patch[j], &mut n);
+    let pair = |i: usize, j: usize| match cand { Some(c) => i == c || j == c, None => engine[i] && engine[j] || suite[i].is_some() && suite[i] == suite[j] || menu[i] || menu[j] };
+    for i in (0..mods.len()).filter(|&i| cand.is_some() || menu[i] || engine[i] || suite[i].is_some()) { mods[i].facts.read_archives() }
+    // the other mods keep only the game files a Mods menu mod also holds, and their archives stay unread for the Pre-install check
+    let theirs: std::collections::HashSet<u64> = mods.iter().filter(|m| m.menu).flat_map(|m| m.facts.files.keys().copied()).collect();
+    for f in mods.iter_mut().map(|m| &mut m.facts).filter(|_| !theirs.is_empty()) {
+        for (rel, p) in &f.archives {
+            for h in index_file(p).into_iter().flat_map(|x| x.0).filter(|h| theirs.contains(h)) { f.files.entry(h).or_insert_with(|| rel.clone()); }
+        }
+    }
+    overlaps(mods, &pair, cand.is_none(), &|i, j| patch[i] != patch[j] && !menu[i] && !menu[j], &mut n);   // a Mods menu mod is in no suite to patch
+    // Mods menu mods whose compiled scripts or tweaks can't be read, when there are script or tweak mods to check them against
+    let code: Vec<String> = mods.iter().filter(|m| m.facts.compiled).map(|m| m.name.clone()).collect();
+    if !code.is_empty() && mods.iter().flat_map(|m| &m.entries).map(|u| u.to_ascii_lowercase()).any(|u| ["r6/scripts/", "r6/tweaks/"].iter().any(|d| u.starts_with(d))) {
+        let one = code.len() == 1;
+        n.notice = Some(format!("{} {} compiled scripts or tweaks, which the app can't read, so it can't check {} against your script and tweak mods.",
+                                list(&code), if one { "ships" } else { "ship" }, if one { "it" } else { "them" }));
+    }
     for (i, j, l) in same {
         match n.overlaps.iter_mut().find(|r| r.mods == [i, j]) {
             Some(r) => r.lines.push(l),
@@ -469,10 +514,10 @@ fn reach(r: Reach) -> &'static str { if r == Reach::Engine { "engine-reaching" }
 
 /// The **Overlaps** between mods that `pair` says to compare: the same method replaced twice (a wrap that never calls
 /// the original counts as a replace), the same CET Override, the same record field set twice, the same game file in
-/// two archives, and (between any two mods when `all`, since adding is no reach, else the pairs `pair` allows) the same
-/// method or field added to a class twice. A method one mod replaces and another wraps is a detail line under the replacing mod; two wraps chain
-/// safely and aren't shown. `meant` tells pairs whose shared archive files are by design, such as a core's camo add-on
-/// and the items it recolours.
+/// two archives (no winner named when one is a **Mods menu mod**'s), and (between any two mods when `all`, since adding
+/// is no reach, else the pairs `pair` allows) the same method or field added to a class twice. A method one mod
+/// replaces and another wraps is a detail line under the replacing mod; two wraps chain safely and aren't shown.
+/// `meant` tells pairs whose shared archive files are by design, such as a core's camo add-on and the items it recolours.
 fn overlaps(mods: &[Mod], pair: &dyn Fn(usize, usize) -> bool, all: bool, meant: &dyn Fn(usize, usize) -> bool, n: &mut Net) {
     let mut by: BTreeMap<(usize, usize), Vec<String>> = BTreeMap::new();
     let mut detail: BTreeMap<usize, (Vec<String>, BTreeSet<usize>)> = BTreeMap::new();
@@ -536,10 +581,14 @@ fn overlaps(mods: &[Mod], pair: &dyn Fn(usize, usize) -> bool, all: bool, meant:
             *shared.entry(if i < j { ((i, j), (a, b)) } else { ((j, i), (b, a)) }).or_default() += 1;
         } } }
     }
-    for ((ij, (a, b)), c) in shared.into_iter().filter(|((_, (a, b)), _)| !addon(a, b)) {
+    for ((ij, (a, b)), c) in shared.into_iter().filter(|((ij, (a, b)), _)| mods[ij.0].menu || mods[ij.1].menu || !addon(a, b)) {      // a Mods menu mod is no add-on, whatever its name
         let (fa, fb) = (a.rsplit('/').next().unwrap_or(a), b.rsplit('/').next().unwrap_or(b));
         let win = if fa.as_bytes() <= fb.as_bytes() { fa } else { fb };
-        by.entry(ij).or_default().push(format!("{fa} and {fb} hold {c} of the same game files: {win} loads first and wins."));
+        let how = match (mods[ij.0].menu, mods[ij.1].menu) {          // which copy a Mods menu mod's archive meets isn't known
+            (false, false) => format!("{win} loads first and wins."),
+            (x, y) => format!("only one copy takes effect, and which one isn't known for Mods menu mods.{}", if x && y { " The game allows only one replacer of a file to be active." } else { "" }),
+        };
+        by.entry(ij).or_default().push(format!("{fa} and {fb} hold {c} of the same game files: {how}"));
     }
     for ((i, j), lines) in by { n.overlaps.push(Row { title: format!("{} and {}", mods[i].name, mods[j].name), lines, mods: vec![i, j] }) }
     for (r, (mut lines, ws)) in detail {
@@ -714,6 +763,17 @@ mod tests {
         let n = run(true);
         assert_eq!(n.breaks.len(), 1);
         assert!(n.breaks[0].why.starts_with("It and Pre-2p0SkillChecks both define the function PrepRegisterListener(ref<IScriptable>), so redscript 1.0 can't"), "{}", n.breaks[0].why);
+    }
+
+    #[test]
+    fn a_suite_add_on_still_overlaps_a_mods_menu_mod() {
+        let nl = List::parse("schema = 1\nupdated = \"x\"\n[[core]]\nname = \"Core\"\ndetect = [\"archive/pc/mod/Core.archive\"]\n\
+                              suite = [{ detect = \"archive/pc/mod/Core_*.archive\" }]\nsource = \"x\"\ndate = \"x\"\n").unwrap();
+        let held = |name: &str, rel: &str, menu: bool| { let mut m = Mod { name: name.into(), entries: [rel.to_string()].into_iter().filter(|_| !menu).collect(), menu, ..Default::default() }; m.facts.archive(rel, &[7], 1); m };
+        let mut mods = vec![held("Core", "archive/pc/mod/Core.archive", false), held("Core_camo", "archive/pc/mod/Core_camo.archive", false), held("Paint (Mods menu 1)", "Paint/Core_paint.archive", true)];
+        let n = net(&mut mods, &nl, &|_| true, &BTreeSet::new(), false, None);
+        assert_eq!(n.overlaps.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["Core and Paint (Mods menu 1)", "Core_camo and Paint (Mods menu 1)"],
+                   "the add-on's shared files are meant for its suite, not for a Mods menu mod, even one named like an add-on");
     }
 
     #[test]

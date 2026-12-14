@@ -30,11 +30,15 @@ The game's most recent run, as its logs record it: RED4ext's log, redscript's lo
 A file in bin/x64 that loads a **Framework**: RED4ext's winmm.dll, or the ASI loader version.dll that loads CET and .asi plugins. Listed as the Framework's `parts`.
 
 **Pattern**:
-A known clash between files, kept in the **Compatibility manifest** and checked on every scan: red when all its paths are installed and none of its `none` paths are. Its optional `remove` names what the app may offer to remove. A path through an archive (`archive/pc/mod/*.archive/<game file>`) instead flags each mod archive whose copy of that game file is older than the game's own, such as a sound index from an older patch, read from the archives' file indexes. A path with a `|` (`r6/scripts/X/x.reds|text`, or `|!text`) reads a file's first lines, to tell one mod's version of a file from another's at the same path (WEAVE's EquipmentEx.reds from Equipment-EX's own). The **Pre-install check** runs these file-reading patterns too, against what the **Candidate** would install.
+A known clash between files, kept in the **Compatibility manifest** and checked on every scan: red when all its paths are installed and none of its `none` paths are. Its optional `remove` names what the app may offer to remove. A path through an archive (`archive/pc/mod/*.archive/<game file>`) instead flags each mod archive (a **Mods menu mod**'s too) whose copy of that game file is older than the game's own, such as a sound index from an older patch, read from the archives' file indexes. A path with a `|` (`r6/scripts/X/x.reds|text`, or `|!text`) reads a file's first lines, to tell one mod's version of a file from another's at the same path (WEAVE's EquipmentEx.reds from Equipment-EX's own). The **Pre-install check** runs these file-reading patterns too, against what the **Candidate** would install.
 
 **Mod entry**:
-A whole folder or file directly inside a mod folder (archive/pc/mod, r6/scripts, r6/tweaks, red4ext/plugins, CET's mods, REDmod's mods, or an .asi in bin/x64/plugins). The only thing the app may move or delete, apart from a **Stray**.
+A whole folder or file directly inside a mod folder (archive/pc/mod, r6/scripts, r6/tweaks, red4ext/plugins, CET's mods, REDmod's mods, or an .asi in bin/x64/plugins). The only thing the app may move or delete, apart from a **Stray**. A **Mods menu mod** has none.
 _Avoid_: mod file (a mod usually has several entries)
+
+**Mods menu mod**:
+A mod the game's own Mods menu downloaded: a folder mod.io/<id>/mods/<mod id> in %Public% on Windows, or in the same folder inside the game's Proton prefix on Linux (not looked for on a Mac). A creator's test copy of that layout in the game folder's r6/c77 counts the same. It holds a folder of .archive files (an .archive.xl there is JSON), compiled scripts (scripts/*.redscripts) or tweaks (tweaks/*.json). Report-only: it has no **Mod entries**, so it's never offered for **Back up and remove** or **Delete**, and the fix is to disable it in the game's Mods menu. Whether the menu enabled it isn't read, so the app says downloaded, never enabled. Only its archives' file indexes are read, for **Overlaps** and the sound index **Pattern** (its one way to turn red); its compiled scripts and tweaks can't be, so when the install also has script or tweak mods a plain notice names it. It goes by the folder its archives are in (else a file's name) and its mod folder: "Glow (Mods menu 101)".
+_Avoid_: enabled (only downloaded is known)
 
 **Leftover**:
 A file the **Last launch** shows is in the way: a mod's own log calls it older, conflicting or still installed ("Conflicting older … component: <path>"), or RED4ext closed the game because the script declares native code no loaded plugin provides. Red. Remove offers it, with the same-named files beside it, only when it's a whole **Mod entry**; one inside another mod's folder is left to the player.
@@ -58,7 +62,7 @@ _Avoid_: cross core, core mod
 A mod that needs a **Suite core**. It's red when its core is missing, older than it needs, or installed twice; shown grouped under its core.
 
 **Contained**, **Engine-reaching**:
-How far a mod reaches. A contained mod only adds its own files and records (Zenitex Core Dependency: its items, stats and store), so it can break only itself and the **Suite mods** that need it. An engine-reaching mod has scripts that change game code, so it can affect other mods and the game. It can be a **Suite core** (DigitalVixen Core, They Will Remember) or an overhaul nothing depends on (Trigger Mode Control, Combat Evolved). The app reads this from the mod's files, and the **Compatibility manifest** can correct it. Every engine-reaching mod is cross-checked against the others for **Overlaps**; a contained mod is checked only within its own suite.
+How far a mod reaches. A contained mod only adds its own files and records (Zenitex Core Dependency: its items, stats and store), so it can break only itself and the **Suite mods** that need it. An engine-reaching mod has scripts that change game code, so it can affect other mods and the game. It can be a **Suite core** (DigitalVixen Core, They Will Remember) or an overhaul nothing depends on (Trigger Mode Control, Combat Evolved). The app reads this from the mod's files, and the **Compatibility manifest** can correct it. Every engine-reaching mod is cross-checked against the others for **Overlaps**; a contained mod is checked only within its own suite and against the **Mods menu mods**.
 _Avoid_: isolated, engine-level
 
 **Framework Net**:
@@ -70,7 +74,7 @@ the maintainer's curated file for the **Framework Net**: each archive **Suite co
 _Avoid_: manifest v2, compat.toml 2
 
 **Overlap**:
-Two installed mods replacing the same game file or the same script method, adding the same method or field to a class, or defining the same global function (red instead with a preview of the upcoming redscript 1.0, which won't compile that pair), so only one of them takes effect. A wrap that never calls the original counts as a replace; next to another mod's wrap of the same method it's an Overlap too, since that wrap may never run. The **Framework Net** shows it as a neutral note naming both, and the winner where it can tell (for archives, the one earlier by name). When one mod replaces a method and another wraps it, both still run, so that is only a detail line inside the replacing mod's row. Two mods wrapping the same method chain safely and aren't shown. Never a verdict.
+Two installed mods replacing the same game file or the same script method, adding the same method or field to a class, or defining the same global function (red instead with a preview of the upcoming redscript 1.0, which won't compile that pair), so only one of them takes effect. A wrap that never calls the original counts as a replace; next to another mod's wrap of the same method it's an Overlap too, since that wrap may never run. The **Framework Net** shows it as a neutral note naming both, and the winner where it can tell (for archives, the one earlier by name; never with a **Mods menu mod**, since which copy the game takes then isn't known). When one mod replaces a method and another wraps it, both still run, so that is only a detail line inside the replacing mod's row. Two mods wrapping the same method chain safely and aren't shown. Never a verdict.
 _Avoid_: conflict, clash (a clash is a known break the **Compatibility manifest** names as a **Pattern**)
 
 **Pre-install check**:
@@ -111,7 +115,7 @@ The Bridge agent's summary for whoever builds the app: what changed in the list,
 - A **Compatibility manifest** has one entry per **Game build**.
 - Each entry lists the minimum working version of each **Framework**, and the **Dependent mods** at risk with the **Frameworks** they need.
 - Each **Framework** and **Dependent mod** carries its Nexus mod ID, which gives a fixed mod page link (nexusmods.com/cyberpunk2077/mods/<id>).
-- The utility scans the player's game install folder (not a downloads folder).
+- The utility scans the player's game install folder (not a downloads folder), and reads the folder the game's Mods menu downloads into for **Mods menu mods**.
 - A mod page link opens in the player's own browser only when they click it; the utility never connects itself. Links are built from the Nexus mod ID, so they always point at nexusmods.com. A security audit runs after the build.
 - Verdicts: red (likely to break), green (OK for this Game build), gray (not confirmed: mod not in manifest, or manifest older than the Game build). A banner warns when the Game build is newer than the manifest.
 - A **Framework** can be marked build-locked (CET almost never survives a patch): on an unconfirmed newer Game build it shows red, not gray.
@@ -127,6 +131,7 @@ The Bridge agent's summary for whoever builds the app: what changed in the list,
 - The **Bridge agent** (.claude/agents/compat-bridge.md) writes the **Compatibility manifest** and the **Net list**; the utility reads them, offline.
 - A mod's version comes from its own files (a plugin's version resource, a script core's version marker, an archive core's fingerprint) or, for a mod installed with Mod Organizer 2, from the meta.ini MO2 keeps beside it.
 - Mods Vortex deployed are never moved either: the app names the Vortex mod and says to disable it there.
+- A **Mods menu mod** is never moved or deleted, r6/c77's included: the app says to disable it in the game's Mods menu.
 - The **Pre-install check** reads a **Candidate** with pure-Rust archive readers (sevenz-rust2 for .7z, zip for .zip), in memory, under size and file-count limits, with a progress bar and Cancel. A mod archive dropped onto the app opens it; `--precheck` prints the same result.
 
 ## Flagged ambiguities

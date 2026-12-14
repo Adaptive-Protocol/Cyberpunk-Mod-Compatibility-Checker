@@ -91,13 +91,25 @@ fn launch_overrides(vdf: &str) -> Vec<String> {
 /// prefix and its launch options. None when that can't be told (Windows, or no Proton prefix next to the game).
 pub fn wine_overrides(game: &Path) -> Option<Vec<String>> {
     if cfg!(windows) { return None }
-    let steamapps = game.parent()?.parent()?;                  // <library>/steamapps/common/<game folder>
-    let mut v = reg_overrides(&fs::read_to_string(steamapps.join("compatdata/1091500/pfx/user.reg")).ok()?);
+    let mut v = reg_overrides(&fs::read_to_string(pfx(game)?.join("user.reg")).ok()?);
     for user in steam_roots().iter().flat_map(|r| fs::read_dir(r.join("userdata")).into_iter().flatten().flatten()) {
         if let Ok(t) = fs::read_to_string(user.path().join("config/localconfig.vdf")) { v.extend(launch_overrides(&t)) }
     }
     Some(v)
 }
+
+/// The Public folder whose mod.io folder holds what the game's built-in Mods menu downloaded: %Public% on Windows, and
+/// the same folder in the game's Proton prefix on Linux. None on a Mac, where it isn't known.
+pub fn public(game: &Path) -> Option<PathBuf> {
+    if cfg!(windows) { Some(env::var_os("PUBLIC").filter(|p| !p.is_empty()).map_or_else(|| "C:/Users/Public".into(), PathBuf::from)) }
+    else if cfg!(target_os = "macos") { None } else { proton(game) }
+}
+
+/// <library>/steamapps/common/<game folder> -> <library>/steamapps/compatdata/1091500/pfx/drive_c/users/Public
+fn proton(game: &Path) -> Option<PathBuf> { pfx(game).map(|p| p.join("drive_c/users/Public")) }
+
+/// <library>/steamapps/common/<game folder> -> <library>/steamapps/compatdata/1091500/pfx, the game's Proton prefix
+fn pfx(game: &Path) -> Option<PathBuf> { Some(game.parent()?.parent()?.join("compatdata/1091500/pfx")) }
 
 /// Settings from a ModOrganizer.ini, with Qt's `@ByteArray(...)` wrapper and doubled backslashes removed.
 fn ini(text: &str, key: &str) -> Option<String> {
@@ -268,5 +280,12 @@ mod tests {
         assert_eq!(launch_overrides(vdf), ["winmm", "version"]);
         assert_eq!(launch_overrides("\"1091500\"\n{\n\"LaunchOptions\" \"WINEDLLOVERRIDES=winmm=n;version=b %command%\"\n}"), ["winmm"]);
         assert!(launch_overrides("\"1091501\"\n{\n\"LaunchOptions\" \"WINEDLLOVERRIDES=winmm=n\"\n}").is_empty());
+    }
+
+    #[test]
+    fn proton_public_folder() {
+        assert_eq!(proton(Path::new("/mnt/games/SteamLibrary/steamapps/common/Cyberpunk 2077")),
+                   Some(PathBuf::from("/mnt/games/SteamLibrary/steamapps/compatdata/1091500/pfx/drive_c/users/Public")));
+        assert_eq!(proton(Path::new("Cyberpunk 2077")), None, "no library around the game folder");
     }
 }

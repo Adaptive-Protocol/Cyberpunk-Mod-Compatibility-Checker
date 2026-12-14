@@ -24,7 +24,7 @@ const ABOUT: &str = concat!("Cyberpunk Mod Compatibility Checker v", env!("CARGO
     The app only reads them; none of its code is used.\n\n\
     Design inspired by red4-conflicts by rfuzzo (github.com/rfuzzo/Cyberpunk-utility): the dark theme and theme switch, \
     the rows with coloured status circles, and that the archive loaded first wins a shared game file, shown as a win and not a fault. \
-    Framework background and what the Mac game can load from the RED Modding wiki (wiki.redmodding.org); the Mac game's own paths as documented in \
+    Framework background, where the game's Mods menu keeps its mods, and what the Mac game can load from the RED Modding wiki (wiki.redmodding.org); the Mac game's own paths as documented in \
     cp2077-mac-archive-patcher by brunoformagio (github.com/brunoformagio/cp2077-mac-archive-patcher). \
     The .archive file index layout as documented in WolvenKit (github.com/WolvenKit/WolvenKit); no code was copied. \
     Reading a suite core's version from marker modules (DigitalVixenCore.Api4_9_12) follows DigitalVixen's convention for their core. \
@@ -283,10 +283,12 @@ impl App {
             let n = &r.net;
             let hit = |x: &&net::Row| x.title.to_lowercase().contains(&q) || x.lines.iter().any(|l| l.to_lowercase().contains(&q));
             let parts = [("Cores", &n.cores), ("Overlaps", &n.overlaps), ("Replaced and wrapped", &n.details)].map(|(head, v)| (head, v.iter().filter(&hit).collect::<Vec<_>>()));
-            let shown: usize = parts.iter().map(|p| p.1.len()).sum();
+            let notice = n.notice.as_ref().filter(|t| t.to_lowercase().contains(&q));       // the Mods menu mods it can't check, as plain text: not a verdict
+            let shown: usize = parts.iter().map(|p| p.1.len()).sum::<usize>() + usize::from(notice.is_some());
             let title = format!("Framework Net: {}, {}, {} engine-reaching", count(n.cores.len(), "core"), count(n.overlaps.len(), "overlap"), count(n.engine, "mod"));
             group(ui, "net", NET, title, shown, true, |ui| {
                 ui.weak(NET_TIP);
+                if let Some(t) = notice { ui.add_space(2.0); ui.label(t.as_str()); }
                 for (head, rows) in parts.iter().filter(|p| !p.1.is_empty()) {
                     ui.add_space(2.0);
                     ui.label(RichText::new(*head).strong());
@@ -730,6 +732,7 @@ impl eframe::App for App {
                 ui.weak("·");
                 ui.weak(format!("Net list {} ({})", self.net.updated, self.net_source));
                 if let Some(Ok(Report { last: Some(l), .. })) = &self.report { ui.weak("·"); ui.weak(format!("Last launch {}", l.when)); }
+                if let Some(Ok(r)) = &self.report && r.net.menu > 0 { ui.weak("·"); ui.weak(format!("Mods menu: {} downloaded", count(r.net.menu, "mod"))).on_hover_text(check::MENU_NOTE); }
                 if self.job.is_some() { ui.spinner(); }
             });
             if let Some(w) = &self.warning { ui.colored_label(Color32::YELLOW, w); }
