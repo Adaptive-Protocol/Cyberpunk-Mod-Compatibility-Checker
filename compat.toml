@@ -99,6 +99,7 @@ nexus_id = 4885
 detect = ["red4ext/plugins/mod_settings/mod_settings.dll"]
 min = { "2.5" = "0.2.28" }
 needs = ["RED4ext", "redscript", "ArchiveXL"]
+notes = [{ build = "2.5.1", text = "Version 0.2.38 closes the game at launch on patch 2.51: \"Failed to find the address for the hash (3298233196) provided by the plugin\". It needs an update for 2.51; until then the game only starts without it, and the mods that need it won't work.", source = "the maintainer's 2.51 install", date = "2026-12-14" }]
 
 [[framework]]
 name = "Input Loader"
