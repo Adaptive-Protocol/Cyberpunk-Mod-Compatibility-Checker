@@ -59,7 +59,7 @@ detect = ["bin/x64/plugins/cyber_engine_tweaks.asi"]
 parts = ["bin/x64/version.dll"]               # the ASI loader that ships with CET
 vcredist = "14.40.33810"                      # CET wiki, troubleshooting (wiki.redmodding.org/cyber-engine-tweaks), 2026-11-04
 build_locked = true
-min = { "2.5" = "1.38.0", "2.5.1" = "1.39.0" }   # 1.39.0, 2026-12-10: release titled "Game version 2.51"
+min = { "2.5" = "1.38.0", "2.5.1" = "1.39.0" }   # 1.39.0, 2026-12-10: release titled "Game version 2.51"; 1.39.2, 2026-12-14: Nexus file "CET 1.39.2 - Game version 2.51" (the .asi reads 1.39.2), nothing seen that rules out 1.39.0
 
 [[framework]]
 name = "redscript"
