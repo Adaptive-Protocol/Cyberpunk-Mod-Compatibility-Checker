@@ -14,13 +14,14 @@ const MAX_FILES: usize = 200_000;       // entries in one archive
 const MAX_SIZE: u64 = 64 << 30;         // all of them, unpacked
 const MAX_TEXT: u64 = 16 << 20;         // one script, tweak or installer file
 const MAX_KEPT: u64 = 256 << 20;        // all kept text together
+const MAX_NATIVE: u64 = 64 << 20;       // a dll or asi, read for the game patch it needs and dropped
 pub const RAR: &str = "A .rar can't be read here. Extract it with 7-Zip or WinRAR, then drop the folder it made.";
 const CANCELLED: &str = "Cancelled.";
 
 /// What reading kept of one file: text the checks read, an .archive's index (game-file hashes and fingerprint),
-/// or only that it's native code or another archive.
+/// native code (with the game patch it says it needs, if it says one), or only that it's another archive.
 #[derive(Debug, Clone)]
-pub enum Got { Text(Vec<u8>), Index(Vec<u64>, u64), Native, Nested }
+pub enum Got { Text(Vec<u8>), Index(Vec<u64>, u64), Native(Option<String>), Nested }
 
 /// A read's progress, shared with the window: bytes read of the total, and Cancel.
 #[derive(Default, Debug)]
@@ -95,7 +96,11 @@ impl Keep<'_> {
                 Some(Got::Text(b))
             }
             Some(Want::Index) => net::index(&mut r, |r, n| io::copy(&mut r.take(n), &mut io::sink())).map(|(h, f)| Got::Index(h, f)),
-            Some(Want::Native) => Some(Got::Native),
+            Some(Want::Native) => {
+                let mut b = Vec::new();
+                r.take(MAX_NATIVE).read_to_end(&mut b)?;
+                Some(Got::Native(crate::check::needs_patch(&b)))
+            }
             Some(Want::Nested) => Some(Got::Nested),
             Some(Want::Text) => None,
             None => return Ok(()),
@@ -395,7 +400,7 @@ pub fn precheck(inst: &Installed, nl: &net::List, c: &Candidate) -> Pre {
         match g {
             Got::Text(b) => m.facts.add(dst, b),
             Got::Index(hs, fp) => m.facts.archive(dst, hs, *fp),
-            Got::Native => m.facts.add(dst, &[]),
+            Got::Native(_) => m.facts.add(dst, &[]),
             Got::Nested => {}
         }
     }
@@ -434,6 +439,12 @@ pub fn precheck(inst: &Installed, nl: &net::List, c: &Candidate) -> Pre {
     for b in n.breaks.iter().filter(|b| b.at == ci && !cm.facts.uses.iter().any(|f| b.why == format!("It needs {f}, which isn't installed."))) {
         p.breaks.push(b.why.replace(", or remove this one too.", " first."));
     }
+    // native code made for a later game patch than the installed one (RED4ext 1.32.0 asks for 2.51)
+    for (d, g) in &placed {
+        if let (Got::Native(Some(n)), Some(b)) = (g, &inst.build) && crate::check::too_new(n, b) {
+            p.breaks.push(format!("It's for game patch {n} or newer ({d}), and your game is {b}, so it won't start: get the release made for game {b}, or update the game first."));
+        }
+    }
     // the list's file-reading clashes: would its files leave one in place?
     let got = |f: &str| placed.iter().find(|(d, _)| within(d, f)).map(|x| x.1);
     let brings = |x: &str| placed.iter().any(|(d, _)| within(d, x));
@@ -465,7 +476,7 @@ pub fn precheck(inst: &Installed, nl: &net::List, c: &Candidate) -> Pre {
         if !own.is_empty() { p.notes.push(format!("It ships its own copy of {f} ({}), which replaces the one in your game folder.", list(&own))) }
         if !into.is_empty() { p.notes.push(format!("It adds {} to {f}'s folder; {} to this mod, not {f}.", list(&into), if into.len() == 1 { "that file belongs" } else { "those files belong" })) }
     }
-    let native: Vec<String> = placed.iter().filter(|(_, g)| matches!(g, Got::Native)).map(|x| x.0.clone()).collect();
+    let native: Vec<String> = placed.iter().filter(|(_, g)| matches!(g, Got::Native(_))).map(|x| x.0.clone()).collect();
     if !native.is_empty() { p.notes.push(format!("It runs native code ({}), which can only be judged once the game loads it.", list(&native))) }
     let nested: Vec<String> = c.files.iter().filter(|(_, g)| matches!(g, Got::Nested)).map(|x| x.0.clone()).collect();
     if !nested.is_empty() { p.notes.push(format!("It holds other archives ({}), which weren't opened: check each on its own.", list(&nested))) }
@@ -592,7 +603,7 @@ mod tests {
         let c = Candidate { name: "New".into(), files: vec![
             ("New/r6/scripts/New/n.reds".into(), Got::Text(b"import Core.Api1_3_0.*\nimport Gone.*\n@replaceMethod(Builder)\npublic func Sort() {}\n".to_vec())),
             ("New/archive/pc/mod/new.archive.xl".into(), Got::Text(vec![])),
-            ("New/red4ext/plugins/New/New.dll".into(), Got::Native)], ..Default::default() };
+            ("New/red4ext/plugins/New/New.dll".into(), Got::Native(None))], ..Default::default() };
         let p = precheck(&inst, &net::List::parse("schema = 1\nupdated = \"x\"").unwrap(), &c);
         assert_eq!(p.breaks, [
             "It needs Core 1.3.0 or newer (r6/scripts/New/n.reds line 1), and yours goes up to 1.2.0: update Core first.",
@@ -607,6 +618,18 @@ mod tests {
         let p = precheck(&inst, &net::List::parse("schema = 1\nupdated = \"x\"").unwrap(), &c);
         assert_eq!((p.breaks.len(), p.notes[0].as_str()), (0, "It replaces your installed Sorter, so it was checked in place of it."));
         assert_eq!(p.summary(), "No certain breaks found · 1 note");
+    }
+
+    #[test]
+    fn red4ext_for_a_later_patch() {
+        let dir = std::env::temp_dir().join(format!("ccc-r4-{}", std::process::id()));
+        fs::create_dir_all(dir.join("red4ext")).unwrap();
+        fs::write(dir.join("red4ext/RED4ext.dll"), [&b"MZ"[..], &crate::check::tests::red4ext_says("2.51")].concat()).unwrap();
+        let c = read(&dir, &Progress::default()).unwrap();
+        let on = |b: &str| precheck(&Installed { game: dir.join("no-game"), build: Some(b.into()), ..Default::default() }, &net::List::EMPTY, &c).breaks;
+        assert_eq!(on("2.5"), ["It's for game patch 2.51 or newer (red4ext/RED4ext.dll), and your game is 2.5, so it won't start: get the release made for game 2.5, or update the game first."]);
+        assert!(on("2.5.1").is_empty() && on("2.51").is_empty());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

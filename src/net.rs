@@ -292,6 +292,7 @@ pub struct Installed {
     pub mods: Vec<Mod>, pub fw: BTreeSet<String>, pub has: BTreeSet<String>, pub frameworks: Vec<(String, Vec<String>)>,
     pub mac: bool, pub game: PathBuf, pub game_files: std::sync::OnceLock<BTreeSet<u64>>, pub read: std::sync::OnceLock<Vec<Mod>>,
     pub clashes: Vec<crate::check::Pattern>,    // the list's file-reading patterns for this game build
+    pub build: Option<String>,                  // the game's product version, as the report shows it
 }
 
 /// The Net: its rows, its certain breaks, how many mods are engine-reaching and how many are **Mods menu mods**, and a
@@ -440,10 +441,10 @@ pub fn net(mods: &mut [Mod], nl: &List, has: &dyn Fn(&str) -> bool, fw: &BTreeSe
             }
         }
     }
-    let mut same = vec![];      // one function (same parameter types) from two mods: redscript 0.5 runs the first; 1.0 (unreleased) refuses
+    let mut same = vec![];      // one function (same parameter types) from two mods: redscript 0.5 runs the first; 1.0 refuses
     for (a, b, what) in twice {
         let f = what.contains('(');
-        if f && !has("redscript 1.0") { same.push((a.min(b), a.max(b), format!("Both define the function {what}: redscript runs one of them for both mods, but the upcoming redscript 1.0 won't compile the pair."))); continue }
+        if f && !has("redscript 1.0") { same.push((a.min(b), a.max(b), format!("Both define the function {what}: redscript 0.5 runs one of them for both mods, but redscript 1.0 won't compile the pair."))); continue }
         n.breaks.push(Break { at: b, entry: mods[b].entries[0].clone(), name: mods[b].name.clone(), why: format!(
             "It and {} both define {}{what}, so redscript{} can't compile them together, which stops every script mod. If one is an older copy of the other, remove it.",
             mods[a].name, if f { "the function " } else { "" }, if f { " 1.0" } else { "" }) });
@@ -758,7 +759,7 @@ mod tests {
         let n = run(false);
         assert!(n.breaks.is_empty(), "redscript 0.5 compiles them: {:?}", n.breaks);
         assert_eq!(n.overlaps.iter().map(|r| (r.title.as_str(), r.lines.clone())).collect::<Vec<_>>(), [("Pre-2p0SkillChecks and Pre-2p0AccessPointScaling",
-            vec!["Both define the function PrepRegisterListener(ref<IScriptable>): redscript runs one of them for both mods, but the upcoming redscript 1.0 won't compile the pair.".to_string()])],
+            vec!["Both define the function PrepRegisterListener(ref<IScriptable>): redscript 0.5 runs one of them for both mods, but redscript 1.0 won't compile the pair.".to_string()])],
             "Odd(Int32) and Odd(Float) are overloads");
         let n = run(true);
         assert_eq!(n.breaks.len(), 1);
