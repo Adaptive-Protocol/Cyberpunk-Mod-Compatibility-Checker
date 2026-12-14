@@ -6,6 +6,8 @@ Draft, list 2.51.1, 2026-12-14. Patch 2.51 came out on 2026-12-08. No launch tes
 
 **Still on 2.5?** Keep RED4ext 1.31.x: 1.32.0 asks for patch 2.51 or newer. From v2.51.1 the app shows it red on 2.5.
 
+**Known problems on 2.51:** Drive an Aerial Vehicle 3.5.0 closes the game at launch ("Failed to find the address for the hash"), so remove it until it's updated (source: the maintainer's 2.51 install, 2026-12-14).
+
 **Not confirmed for 2.51:** Mod Settings, Input Loader and ReFRACT have no release that names 2.51, so they show gray. redscript, RedFileSystem, Native Settings UI and Audioware are checked for presence only.
 
 To stay on 2.5 until the frameworks catch up, Steam has it under Properties > Game Versions & Betas.

@@ -138,6 +138,13 @@ detect = ["r6/scripts/WardrobeTabs"]
 needs = ["RED4ext", "redscript", "ArchiveXL", "TweakXL", "Codeware"]   # its README, 1.0.7
 
 [[mod]]
+name = "Drive an Aerial Vehicle"
+nexus_id = 5208
+detect = ["red4ext/plugins/DriveAerialVehicle"]
+needs = ["RED4ext"]
+notes = [{ build = "2.5.1", text = "Version 3.5.0 closes the game at launch on patch 2.51: \"Failed to find the address for the hash (3303544265) provided by the plugin\" (DAV API 3.5.0). It needs an update for 2.51; remove it until then.", source = "the maintainer's 2.51 install", date = "2026-12-14" }]
+
+[[mod]]
 name = "Appearance Menu Mod"
 nexus_id = 790
 detect = ["bin/x64/plugins/cyber_engine_tweaks/mods/AppearanceMenuMod"]
