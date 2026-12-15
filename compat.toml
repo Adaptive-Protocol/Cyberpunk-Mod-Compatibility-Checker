@@ -292,3 +292,14 @@ nexus_id = 33442
 text = "This AudioXL has no build for patch 2.51 (builds/AudioXL_2_51.dll is missing). Install AudioXL 0.12.0 or newer."
 source = "AudioXL 0.12.0's files"
 date = "2026-12-15"
+
+# 2026-12-15: seen on the maintainer's 2.51 install. All The Rigs - Fem V 0.22.0alpha1 ("2.50 only") had its plugin moved
+# out while atr_player_rig_fem.archive(.xl) stayed: the archive swaps the female deformation rig and patches player_wa.ent,
+# and with nothing driving that rig the body is stretched in character creation. Removing the two rig files fixed it.
+[[pattern]]
+name = "All The Rigs - Fem V rig files without its plugin"
+all = ["archive/pc/mod/atr_player_rig_fem.archive"]
+none = ["red4ext/plugins/AllTheRigsFem/AllTheRigsFem.dll"]
+text = "All The Rigs - Fem V's rig files are installed but its plugin is missing, so the female body is stretched. Remove atr_player_rig_fem.archive and atr_player_rig_fem.archive.xl from archive/pc/mod, or put the plugin back."
+source = "the maintainer's 2.51 install"
+date = "2026-12-15"
