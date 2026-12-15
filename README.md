@@ -26,7 +26,7 @@ To have it check before every launch, see [Checking before every launch](#checki
 
 ## Download
 
-Grab the latest build from the [Releases](../../releases) page. Windows builds are unsigned until the project's code signing application is accepted: see the [Code signing policy](#code-signing-policy).
+Grab the latest build from the [Releases](../../releases) page. Windows builds are currently unsigned: see the [Code signing policy](#code-signing-policy).
 
 - **Windows:** `CyberpunkModCompatibilityChecker-windows.exe`
 - **Linux:** `CyberpunkModCompatibilityChecker-linux` (run `chmod +x CyberpunkModCompatibilityChecker-linux` once)
@@ -186,20 +186,14 @@ gh attestation verify CyberpunkModCompatibilityChecker-windows.exe -R Adaptive-P
 
 ## Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Releases are currently unsigned, so Windows may warn about the app the first time you run it. To check that a download is the file this repository built, see [Verifying downloads](#verifying-downloads). The macOS app is ad-hoc signed by the build (see [macOS](#macos)).
 
-The project has applied to SignPath Foundation's program for open-source projects. Until it is accepted, Windows releases are unsigned, so Windows may warn about the app the first time you run it. To check that a download is the file this repository built, see [Verifying downloads](#verifying-downloads). The macOS app is ad-hoc signed by the build (see [macOS](#macos)).
+The plan is to sign the Windows app with [Microsoft Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/). Signing starts once Microsoft has validated the maintainer's identity, and the publisher Windows shows will be the name Microsoft validated. How releases are made, now and then:
 
-Team roles:
-
-- Committers and reviewers: [Adaptive-Protocol](https://github.com/Adaptive-Protocol)
-- Approvers: [Adaptive-Protocol](https://github.com/Adaptive-Protocol)
-
-How releases are made:
-
+- The maintainer, [Adaptive-Protocol](https://github.com/Adaptive-Protocol), is the only committer, reviewer and release approver.
 - Every change reaches `main` through a pull request that the maintainer reviews and merges. `main` is protected, so nothing is pushed to it directly.
 - Release files are built only by this repository's GitHub Actions workflow, from the tagged source. Nothing is built or signed on a personal computer.
-- Once signing is on, the maintainer approves each signing request by hand, and the workflow refuses to release an unsigned Windows file and checks the signature before publishing.
+- Once signing is on, the Windows release runs in a protected `release` environment, and the workflow refuses to release an unsigned Windows file and checks the signature before publishing.
 
 **Privacy policy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 

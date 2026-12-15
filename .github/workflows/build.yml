@@ -10,7 +10,6 @@ permissions:
   contents: write
   id-token: write      # build provenance attestations
   attestations: write
-  actions: read        # lets SignPath (the fallback signer) fetch the unsigned artifact
 
 jobs:
   build:
@@ -31,9 +30,9 @@ jobs:
     # Windows releases run in the "release" environment: Azure trusts only this environment, and it can require an approval
     environment: ${{ matrix.os == 'windows-latest' && startsWith(github.ref, 'refs/tags/') && 'release' || '' }}
     env:
-      # Windows releases are signed by Azure Artifact Signing once AZURE_SIGNING_ACCOUNT is set (else SignPath once SIGNPATH_ORGANIZATION_ID is set);
+      # Windows releases are signed by Azure Artifact Signing once AZURE_SIGNING_ACCOUNT is set;
       # from then on missing settings fail the release instead of shipping it unsigned
-      SIGN: ${{ matrix.os == 'windows-latest' && startsWith(github.ref, 'refs/tags/') && (vars.AZURE_SIGNING_ACCOUNT != '' && 'azure' || vars.SIGNPATH_ORGANIZATION_ID != '' && 'signpath') || '' }}
+      SIGN: ${{ matrix.os == 'windows-latest' && startsWith(github.ref, 'refs/tags/') && vars.AZURE_SIGNING_ACCOUNT != '' && 'azure' || '' }}
       APP: Cyberpunk Mod Compatibility Checker
     defaults:
       run:
@@ -123,8 +122,7 @@ jobs:
         run: |
           cargo install cargo-about@0.9.2 --locked --features cli
           cargo about generate --locked about.hbs -o dist/THIRD-PARTY-NOTICES.txt
-      - id: unsigned
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
           path: dist/${{ matrix.asset }}
@@ -132,8 +130,8 @@ jobs:
       - name: Signing is configured
         if: env.SIGN != ''
         env:
-          READY: ${{ (env.SIGN == 'azure' && vars.AZURE_CLIENT_ID && vars.AZURE_TENANT_ID && vars.AZURE_SUBSCRIPTION_ID && vars.AZURE_SIGNING_ENDPOINT && vars.AZURE_CERT_PROFILE && 'yes') || (env.SIGN == 'signpath' && secrets.SIGNPATH_API_TOKEN && 'yes') || '' }}
-        run: '[[ "$READY" == yes ]] || { echo "::error::$SIGN signing is switched on but one of its repo variables or secrets is missing"; exit 1; }'
+          READY: ${{ vars.AZURE_CLIENT_ID && vars.AZURE_TENANT_ID && vars.AZURE_SUBSCRIPTION_ID && vars.AZURE_SIGNING_ENDPOINT && vars.AZURE_CERT_PROFILE && 'yes' || '' }}
+        run: '[[ "$READY" == yes ]] || { echo "::error::Azure signing is switched on but one of its repo variables is missing"; exit 1; }'
 
       - if: env.SIGN == 'azure'
         uses: azure/login@v3
@@ -165,20 +163,6 @@ jobs:
           exclude-azure-developer-cli-credential: true
           exclude-interactive-browser-credential: true
 
-      - if: env.SIGN == 'signpath'
-        uses: signpath/github-action-submit-signing-request@v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'Cyberpunk-Mod-Compatibility-Checker' }}
-          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
-          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
-          parameters: |
-            version: ${{ toJSON(steps.version.outputs.v) }}   # checked against the exe's product version
-          wait-for-completion-timeout-in-seconds: 3600   # time for the manual approval
-          output-artifact-directory: signed
-      - if: env.SIGN == 'signpath'
-        run: mv "signed/${{ matrix.asset }}" "dist/${{ matrix.asset }}"
       - name: The exe carries a valid signature
         if: env.SIGN != ''
         shell: pwsh
