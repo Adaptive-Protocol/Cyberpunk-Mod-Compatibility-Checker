@@ -38,6 +38,14 @@ schema = 1
 updated = "2026-12-15"
 
 [[build]]
+game = "2.3.1"                                # patch 2.31, released 2025-09-11; draft: no launch test. The key assumes the exe reports product version 2.3.1,
+                                              # as the 2.51 exe reports 2.5.1; no 2.31 exe was read. `min` values for it are each framework's first release
+                                              # that names 2.31 in its release notes (read 2026-12-15). The list has no highest version, so a framework made
+                                              # for 2.5 or later isn't flagged on 2.31, except RED4ext through its own "patch X or newer" message.
+                                              # The newest releases made before 2.5, read from the maintainer's downloads (2026-12-15): RED4ext 1.30.0 (its
+                                              # message asks for "patch 2.31 or newer"), CET 1.37.1, ArchiveXL 1.27.4, TweakXL 1.11.4, Codeware 1.20.5, redscript 0.5.31.
+
+[[build]]
 game = "2.5"
 confirmed = true
 
@@ -52,7 +60,7 @@ name = "RED4ext"
 nexus_id = 2380
 detect = ["red4ext/RED4ext.dll"]
 parts = ["bin/x64/winmm.dll"]                 # RED4ext's loader
-min = { "2.5" = "1.31.0", "2.5.1" = "1.32.0" }   # 1.32.0, 2026-12-14: the first release for 2.51 (Nexus file); 1.31.1 doesn't start on 2.51 (RED4ext issue #171).
+min = { "2.3.1" = "1.29.0", "2.5" = "1.31.0", "2.5.1" = "1.32.0" }   # 1.29.0: "Add support for patch 2.31 and newer" (release notes). 1.32.0, 2026-12-14: the first release for 2.51 (Nexus file); 1.31.1 doesn't start on 2.51 (RED4ext issue #171).
                                               # 1.32.0 itself asks for "patch 2.51 or newer" (its own message), so it is not for 2.5; the app (2.51.1 on) reads that message and shows it red there.
 
 [[framework]]
@@ -62,7 +70,7 @@ detect = ["bin/x64/plugins/cyber_engine_tweaks.asi"]
 parts = ["bin/x64/version.dll"]               # the ASI loader that ships with CET
 vcredist = "14.40.33810"                      # CET wiki, troubleshooting (wiki.redmodding.org/cyber-engine-tweaks), 2026-11-04
 build_locked = true
-min = { "2.5" = "1.38.0", "2.5.1" = "1.39.0" }   # 1.39.0, 2026-12-10: release titled "Game version 2.51"; 1.39.2, 2026-12-14: Nexus file "CET 1.39.2 - Game version 2.51" (the .asi reads 1.39.2), nothing seen that rules out 1.39.0
+min = { "2.3.1" = "1.37.0", "2.5" = "1.38.0", "2.5.1" = "1.39.0" }   # 1.37.0: release titled "Patch 2.31". 1.39.0, 2026-12-10: release titled "Game version 2.51"; 1.39.2, 2026-12-14: Nexus file "CET 1.39.2 - Game version 2.51" (the .asi reads 1.39.2), nothing seen that rules out 1.39.0
 
 [[framework]]
 name = "redscript"
@@ -73,21 +81,21 @@ detect = ["engine/tools/scc.exe"]
 name = "ArchiveXL"
 nexus_id = 4198
 detect = ["red4ext/plugins/ArchiveXL/ArchiveXL.dll"]
-min = { "2.5" = "1.28.0", "2.5.1" = "1.29.0" }   # 1.28.0, 2026-10-25: "Updated compatibility to game patch 2.5" (release notes); 1.29.0, 2026-12-14: its first full release for 2.51 (Nexus file; 2.51 support began in the 1.29.0 betas)
+min = { "2.3.1" = "1.26.0", "2.5" = "1.28.0", "2.5.1" = "1.29.0" }   # 1.26.0: "Updated compatibility to game patch 2.31" (release notes). 1.28.0, 2026-10-25: "Updated compatibility to game patch 2.5" (release notes); 1.29.0, 2026-12-14: its first full release for 2.51 (Nexus file; 2.51 support began in the 1.29.0 betas)
 needs = ["RED4ext"]
 
 [[framework]]
 name = "TweakXL"
 nexus_id = 4197
 detect = ["red4ext/plugins/TweakXL/TweakXL.dll"]
-min = { "2.5" = "1.12.0", "2.5.1" = "1.13.0" }   # 1.13.0, 2026-12-14: "Added support for game patch 2.51" (release notes)
+min = { "2.3.1" = "1.11.0", "2.5" = "1.12.0", "2.5.1" = "1.13.0" }   # 1.11.0: "Updated compatibility to game patch 2.3"; no release names 2.31, so that it works there is inferred. 1.13.0, 2026-12-14: "Added support for game patch 2.51" (release notes)
 needs = ["RED4ext"]
 
 [[framework]]
 name = "Codeware"
 nexus_id = 7780
 detect = ["red4ext/plugins/Codeware/Codeware.dll"]
-min = { "2.5" = "1.21.2", "2.5.1" = "1.22.0" }   # 1.22.0, 2026-12-14: "Added support for game patch 2.51" (release notes)
+min = { "2.3.1" = "1.18.0", "2.5" = "1.21.2", "2.5.1" = "1.22.0" }   # 1.18.0: "Updated compatibility to game patch 2.31" (release notes). 1.22.0, 2026-12-14: "Added support for game patch 2.51" (release notes)
 needs = ["RED4ext"]
 
 [[framework]]
