@@ -442,6 +442,7 @@ pub fn precheck(inst: &Installed, nl: &net::List, c: &Candidate) -> Pre {
     // native code made for a later game patch than the installed one (RED4ext 1.32.0 asks for 2.51)
     for (d, g) in &placed {
         if let (Got::Native(Some(n)), Some(b)) = (g, &inst.build) && !inst.mac && crate::check::too_new(n, b) {
+            let b = crate::check::cdpr(b);
             p.breaks.push(format!("It's for game patch {n} or newer ({d}), and your game is {b}, so it won't start: get the release made for game {b}, or update the game first."));
         }
     }

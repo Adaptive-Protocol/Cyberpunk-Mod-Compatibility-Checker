@@ -187,6 +187,14 @@ pub fn patch(v: &str) -> [u64; 3] {
     if two && g(2) == 0 { [g(0), g(1) / 10, g(1) % 10] } else { [g(0), g(1), g(2)] }
 }
 
+/// A game build as CDPR names it: the exe's product version "2.5.1" is patch "2.51", and "2.5" stays "2.5".
+/// The list's keys keep the exe's form, which every published app reads.
+pub fn cdpr(v: &str) -> String {
+    if v.is_empty() || !v.chars().all(|c| c.is_ascii_digit() || c == '.') { return v.to_string() }
+    let [a, b, c] = patch(v);
+    if c == 0 { format!("{a}.{b}") } else { format!("{a}.{b}{c}") }
+}
+
 /// The game patch a native file says it needs, from its own message "... ensure your game is updated to patch 2.51 or newer"
 /// (RED4ext's, in UTF-16), as written there.
 pub fn needs_patch(b: &[u8]) -> Option<String> {
@@ -1214,13 +1222,13 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
     }
 
     let entry = build.as_deref().and_then(|b| m.build.iter().find(|x| cmp_ver(&x.game, b).is_eq()));
-    let latest = m.build.iter().map(|x| x.game.as_str()).max_by(|a, b| cmp_ver(a, b));
-    let b = build.clone().unwrap_or_else(|| "unknown".into());
+    let latest = m.build.iter().map(|x| x.game.as_str()).max_by(|a, b| cmp_ver(a, b)).map(cdpr);
+    let b = build.as_deref().map_or_else(|| "unknown".into(), cdpr);
     let banner = match (entry, latest) {
         _ if build.is_none() => Some((true, "The game build couldn't be read from Cyberpunk2077.exe, so nothing can be confirmed.".to_string())),
         (Some(e), _) if !e.confirmed => Some((false, format!("The list for game {b} is a draft that hasn't passed a launch test yet, so nothing is marked OK."))),
         (Some(_), _) => None,
-        (None, Some(l)) if cmp_ver(&b, l).is_gt() => Some((true, format!(
+        (None, Some(l)) if patch(&b) > patch(&l) => Some((true, format!(
             "Your game ({b}) is newer than this compatibility list (up to {l}). Frameworks aren't confirmed for it yet, so hold off on launching with mods until the list is updated. Red rows come from problems seen on earlier game builds."))),
         (None, _) => Some((true, format!("This compatibility list doesn't cover game {b}, so nothing can be confirmed."))),
     };
@@ -1364,7 +1372,7 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
 /// Plain-text report, for `--report` and the tests.
 pub fn text(r: &Report, source: &str, updated: &str) -> String {
     let mut s = format!("Game build {} (exe {}). Compatibility list {updated}, {source}.\n",
-                        r.build.as_deref().unwrap_or("unknown"), r.exe.as_deref().unwrap_or("unknown"));
+                        r.build.as_deref().map_or_else(|| "unknown".into(), cdpr), r.exe.as_deref().unwrap_or("unknown"));
     if r.net.menu > 0 { s += &format!("Mods menu: {} downloaded. {MENU_NOTE}\n", count(r.net.menu, "mod")) }
     if let Some((_, b)) = &r.banner { s += &format!("! {b}\n") }
     if !r.crash_reporter { s += &format!("{NO_CRASH_REPORTER} {}\n", nexus_url(CRASH_REPORTER)) }
@@ -1511,6 +1519,11 @@ pub(crate) mod tests {
         assert!(!r.crash_reporter && text(&r, "", "").contains("Crashes aren't shown") && text(&r, "", "").contains("/mods/34403"));
         let (r, _) = verdicts([2, 5, 0, 0], &[("red4ext/RED4ext.dll", Some([1, 31, 0, 0])), ("bin/x64/plugins/AdvancedCrashReporter.asi", None)], "acr");
         assert!(r.crash_reporter && !text(&r, "", "").contains("Crashes aren't shown"));
+    }
+
+    #[test]
+    fn builds_are_shown_as_cdpr_names_them() {
+        assert_eq!(["2.5.1", "2.5", "2.51", "2.0.1", "2.1.3", "2.6", "unknown", ""].map(cdpr), ["2.51", "2.5", "2.51", "2.01", "2.13", "2.6", "unknown", ""]);
     }
 
     #[test]

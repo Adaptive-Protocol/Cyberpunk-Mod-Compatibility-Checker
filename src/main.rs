@@ -194,7 +194,7 @@ impl App {
             }));
             if let Some((ok, t)) = &self.updated { ui.add_space(4.0); ui.colored_label(if *ok { OK } else { BAD }, t); }
             ui.add_space(6.0);
-            let builds = self.list.build.iter().map(|b| if b.confirmed { b.game.clone() } else { format!("{} (draft)", b.game) }).collect::<Vec<_>>().join(", ");
+            let builds = self.list.build.iter().map(|b| if b.confirmed { check::cdpr(&b.game) } else { format!("{} (draft)", check::cdpr(&b.game)) }).collect::<Vec<_>>().join(", ");
             egui::Grid::new("lists").num_columns(4).spacing([16.0, 6.0]).striped(true).show(ui, |ui| {
                 for h in ["List", "Dated", "Covers", "In use"] { ui.strong(h); }
                 ui.end_row();
@@ -788,7 +788,7 @@ impl eframe::App for App {
             if go { self.rescan() }
             ui.horizontal(|ui| {
                 if let Some(Ok(r)) = &self.report {
-                    ui.label(format!("Game build {}", r.build.as_deref().unwrap_or("unknown")));
+                    ui.label(format!("Game build {}", r.build.as_deref().map_or_else(|| "unknown".into(), check::cdpr)));
                     ui.weak("·");
                 }
                 ui.weak(format!("Compatibility list {} ({})", self.list.updated, self.source));
