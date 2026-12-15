@@ -6,7 +6,7 @@ List 2.51.1, 2026-12-15. Patch 2.51 came out on 2026-12-08. Confirmed by a launc
 
 **Still on 2.5?** Keep RED4ext 1.31.x: 1.32.0 asks for patch 2.51 or newer. From v2.51.1 the app shows it red on 2.5.
 
-**Known problems on 2.51:** Mod Settings 0.2.38 and Drive an Aerial Vehicle 3.5.0 each close the game at launch ("Failed to find the address for the hash"), so remove each until it's updated (source: the maintainer's 2.51 install, 2026-12-14). PhotoMode-EX 1.5.0 does the same; use 1.5.2 or newer.
+**Known problems on 2.51:** Mod Settings 0.2.38 and Drive an Aerial Vehicle 3.5.0 each close the game at launch ("Failed to find the address for the hash"), so remove each until it's updated (source: the maintainer's 2.51 install, 2026-12-14). PhotoMode-EX 1.5.0 does the same; use 1.5.2 or newer. An AudioXL without `builds/AudioXL_2_51.dll` shows red: install 0.12.0 or newer. All The Rigs - Fem V's rig files left installed without its plugin stretch the female body in character creation: remove the two `atr_player_rig_fem` files.
 
 **Not confirmed for 2.51:** ReFRACT has no release that names 2.51, so it shows gray. redscript, RedFileSystem, Native Settings UI and Audioware are checked for presence only.
 

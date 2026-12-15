@@ -1,6 +1,6 @@
 //! The **Framework Net** (CONTEXT.md): what each mod needs and changes, read from its own files, and what that means
 //! together. Read-only, like check.rs. A row is red only for a certain break; an **Overlap** is a neutral note.
-use crate::check::{Hook, Reds, Script, cmp_ver, count, ext, files, key, list, name, read, resolve, walk, wild};
+use crate::check::{Hook, Reds, Script, cmp_ver, count, ext, files, list, name, read, resolve, stem, walk, wild};
 use serde::Deserialize;
 use std::{collections::{BTreeMap, BTreeSet}, fs, io::{self, Read, Seek, SeekFrom}, path::{Path, PathBuf}, sync::LazyLock};
 
@@ -309,7 +309,7 @@ pub fn mods(roots: &[&Path], entries: &[Vec<String>], scripts: &[Script], owner:
         for u in l.iter().filter(|u| !skip(u)) {
             let (k, name) = if r != g { (String::new(), crate::check::name(roots[r])) } else if let Some(o) = owner(u) { (o.to_lowercase(), o) } else {
                 let n = u.rsplit('/').next().unwrap_or(u);
-                (key(u), n.split('.').next().filter(|s| !s.is_empty()).unwrap_or(n).to_string())
+                (stem(u), n.split('.').next().filter(|s| !s.is_empty()).unwrap_or(n).to_string())
             };
             let m = by.entry((r, k)).or_insert_with(|| Mod { name, root: r, ..Default::default() });
             m.entries.push(u.clone());

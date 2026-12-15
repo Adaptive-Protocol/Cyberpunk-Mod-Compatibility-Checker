@@ -280,9 +280,14 @@ pub fn stray(rel: &str) -> bool {
     unit(rel).is_some_and(|u| u.len() < rel.len()) || rel.to_ascii_lowercase().strip_prefix("r6/storages/").is_some_and(|t| t.split('/').count() > 1)
 }
 
-/// The name a mod entry goes by, for finding its other parts: "archive/pc/mod/X.archive.xl" and "r6/scripts/X" -> "x".
+/// A mod entry's name up to its first dot, lowercase: "archive/pc/mod/!X.archive.xl" -> "!x".
+pub fn stem(unit: &str) -> String { unit.rsplit('/').next().unwrap_or("").split('.').next().unwrap_or("").to_lowercase() }
+/// The name it goes by across mod folders: its stem past leading load-order marks ("!x" -> "x", so "r6/scripts/X" matches).
+/// A `*` stays, and a name of marks alone keeps them.
 pub fn key(unit: &str) -> String {
-    unit.rsplit('/').next().unwrap_or("").split('.').next().unwrap_or("").trim_start_matches(|c: char| !c.is_alphanumeric() && c != '*').to_lowercase()
+    let s = stem(unit);
+    let t = s.trim_start_matches(|c: char| !c.is_alphanumeric() && c != '*');
+    if t.is_empty() { s } else { t.to_string() }
 }
 
 pub fn files(dir: &Path) -> impl Iterator<Item = PathBuf> + use<> { fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()) }
@@ -1133,10 +1138,11 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
     let mut last = exe_v.as_deref().filter(|_| !env.mac).and_then(|e| last_launch(&roots, e, &framework, &entries));
     let dir = |u: &str| u.rsplit_once('/').map_or(String::new(), |x| x.0.to_lowercase());
     let matching = |own: &[String], kin: Kin| {                     // (root, entry, own?), its own first
-        let keys: Vec<(String, String)> = own.iter().map(|u| (key(u), dir(u))).filter(|k| !k.0.is_empty()).collect();
+        let keys: Vec<(String, String, String)> = own.iter().map(|u| (key(u), stem(u), dir(u))).filter(|k| !k.0.is_empty()).collect();
         let mut v: Vec<(usize, String, bool)> = entries.iter().enumerate().flat_map(|(r, list)| list.iter().map(move |u| (r, u))).filter_map(|(r, u)| {
             let mine = own.iter().any(|o| wild(o, u));
-            let same = kin != Kin::No && keys.iter().any(|(k, d)| wild(k, &key(u)) && (kin == Kin::Any || *d == dir(u) && roots[r].join(u).is_file()));
+            // across folders by key; beside a leftover only by its exact stem, so a current version renamed for load order isn't taken
+            let same = kin != Kin::No && keys.iter().any(|(k, s, d)| if kin == Kin::Any { wild(k, &key(u)) } else { wild(s, &stem(u)) && *d == dir(u) && roots[r].join(u).is_file() });
             ((mine || same) && !framework(u)).then(|| (r, u.clone(), mine))
         }).collect();
         v.sort_by_key(|(_, u, mine)| (!mine, u.to_lowercase()));
@@ -1511,6 +1517,7 @@ pub(crate) mod tests {
     fn key_skips_load_order_marks() {
         assert_eq!(key("archive/pc/mod/!JustTv.archive.xl"), key("r6/scripts/JustTv"), "a leading ! or # only sets load order");
         assert_eq!((key("archive/pc/mod/###-Glass Fix.archive"), key("archive/pc/mod/0_Base.archive"), key("r6/scripts/*.reds")), ("glass fix".into(), "0_base".into(), "*".into()));
+        assert_eq!((key("archive/pc/mod/###.archive"), stem("r6/scripts/_Foo"), stem("r6/scripts/Foo")), ("###".into(), "_foo".into(), "foo".into()), "marks alone stay; the Net groups by stem");
     }
 
     #[test]
@@ -1962,12 +1969,12 @@ pub(crate) mod tests {
             text = \"t\"\nsource = \"s\"\ndate = \"d\"\n[[mod]]\nname = \"Broken\"\nnexus_id = 9\ndetect = [\"r6/scripts/Broken\"]\nneeds = [\"ArchiveXL\"]\n")
             .replacen("needs = [\"RED4ext\"]", "needs = [\"RED4ext\"]\nmin = { \"2.5\" = \"1.28.0\" }", 1);    // ArchiveXL 1.20 is too old, so Broken is red
         let files = [("red4ext/RED4ext.dll", Some([1, 31, 0, 0])), ("r6/scripts/Broken/b.reds", None), ("r6/tweaks/broken/t.yaml", None),
-                     ("archive/pc/mod/Broken.archive", None), ("archive/pc/mod/Broken.archive.xl", None), ("archive/pc/mod/BrokenAddon.archive", None),
+                     ("archive/pc/mod/Broken.archive", None), ("archive/pc/mod/Broken.archive.xl", None), ("archive/pc/mod/BrokenAddon.archive", None), ("archive/pc/mod/!Broken.archive", None),
                      ("bin/x64/plugins/cyber_engine_tweaks/mods/Broken/init.lua", None), ("archive/pc/mod/Old-1.0.archive", None),
                      ("red4ext/plugins/ArchiveXL/ArchiveXL.dll", Some([1, 20, 0, 0])), ("r6/scripts/ArchiveXL/x.reds", None)];
         let (r, _) = run(&list, [2, 5, 0, 0], &files, "remove", &NO_ENV);
         let of = |n: &str| r.rows.iter().find(|x| x.name == n).unwrap();
-        assert_eq!(of("Broken").remove, [("r6/scripts/Broken".to_string(), Part::Own), ("archive/pc/mod/Broken.archive".into(), Part::Kin),
+        assert_eq!(of("Broken").remove, [("r6/scripts/Broken".to_string(), Part::Own), ("archive/pc/mod/!Broken.archive".into(), Part::Kin), ("archive/pc/mod/Broken.archive".into(), Part::Kin),
             ("archive/pc/mod/Broken.archive.xl".into(), Part::Kin), ("bin/x64/plugins/cyber_engine_tweaks/mods/Broken".into(), Part::Kin), ("r6/tweaks/broken".into(), Part::Kin)]);
         assert!(of("ArchiveXL").status == Status::Red && of("ArchiveXL").remove.is_empty(), "a framework is never offered");
         assert_eq!(of("Old leftover").remove, [("archive/pc/mod/Old-1.0.archive".to_string(), Part::Own)]);
