@@ -42,6 +42,8 @@ game = "2.3.1"                                # patch 2.31, released 2025-09-11;
                                               # as the 2.51 exe reports 2.5.1; no 2.31 exe was read. `min` values for it are each framework's first release
                                               # that names 2.31 in its release notes (read 2026-12-15). The list has no highest version, so a framework made
                                               # for 2.5 or later isn't flagged on 2.31, except RED4ext through its own "patch X or newer" message.
+                                              # The newest releases made before 2.5, read from the maintainer's downloads (2026-12-15): RED4ext 1.30.0 (its
+                                              # message asks for "patch 2.31 or newer"), CET 1.37.1, ArchiveXL 1.27.4, TweakXL 1.11.4, Codeware 1.20.5, redscript 0.5.31.
 
 [[build]]
 game = "2.5"

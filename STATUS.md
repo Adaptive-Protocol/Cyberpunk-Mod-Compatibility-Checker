@@ -22,4 +22,4 @@ Confirmed, 2026-11-04. The list for game build 2.5 passed a launch test: the gam
 
 Researched by a Claude agent and reviewed by the maintainer.
 
-**On patch 2.31 (draft, no launch test):** the lowest versions are each framework's first release that names 2.31: RED4ext 1.29.0, Cyber Engine Tweaks 1.37.0, ArchiveXL 1.26.0, Codeware 1.18.0, and TweakXL 1.11.0 (made for 2.3; no release names 2.31). At or above these a framework shows gray, below them red. A framework made for 2.5 or later isn't flagged on 2.31, apart from RED4ext.
+**On patch 2.31 (draft, no launch test):** the lowest versions are each framework's first release that names 2.31: RED4ext 1.29.0, Cyber Engine Tweaks 1.37.0, ArchiveXL 1.26.0, Codeware 1.18.0, and TweakXL 1.11.0 (made for 2.3; no release names 2.31). At or above these a framework shows gray, below them red. A framework made for 2.5 or later isn't flagged on 2.31, apart from RED4ext. The newest releases made before 2.5, and so the ones to stay on: RED4ext 1.30.0, Cyber Engine Tweaks 1.37.1, ArchiveXL 1.27.4, TweakXL 1.11.4, Codeware 1.20.5, redscript 0.5.31 (versions read from the files, 2026-12-15).
