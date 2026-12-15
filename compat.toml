@@ -105,7 +105,7 @@ notes = [{ build = "2.5.1", text = "Version 0.2.38 closes the game at launch on 
 name = "Input Loader"
 nexus_id = 4575
 detect = ["red4ext/plugins/input_loader/input_loader.dll"]
-min = { "2.5" = "0.2.6" }
+min = { "2.5" = "0.2.6", "2.5.1" = "0.2.7" }   # 0.2.7, 2026-12-14: Nexus file released after patch 2.51 (the DLL reads 0.2.7)
 needs = ["RED4ext"]
 
 [[framework]]
@@ -216,7 +216,7 @@ name = "PhotoMode-EX"
 nexus_id = 18839
 detect = ["red4ext/plugins/PhotoModeEx/PhotoModeEx.dll"]
 needs = ["RED4ext"]
-notes = [{ build = "2.5.1", text = "Version 1.5.0 closes the game at launch on patch 2.51: \"Failed to find the address for the hash (3043759683) provided by the plugin\". It needs an update for 2.51; remove it until then.", source = "the maintainer's 2.51 install", date = "2026-12-14" }]
+min = { "2.5.1" = "1.5.2" }                   # 1.5.0 closes the game at launch on 2.51 ("Failed to find the address for the hash (3043759683)", the maintainer's install, 2026-12-14); 1.5.2 is the Nexus file of 2026-12-14 (the DLL reads 1.5.2)
 
 # 2026-11-08: two mods built before 2.5 replaced the game's sound index files and muted menu, footstep, tire and ambient
 # sounds on the maintainer's 2.5 install until they were moved out. These files change with most patches.
