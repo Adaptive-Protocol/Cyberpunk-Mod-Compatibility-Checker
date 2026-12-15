@@ -104,13 +104,13 @@ impl Manifest {
     fn entries(&self) -> impl Iterator<Item = &Entry> { self.framework.iter().chain(&self.mods) }
 
     /// The built-in list, or a valid `compat.toml` in `dir` with a later `updated` date.
-    /// Returns the list, where it came from, and a warning when a copy in `dir` was ignored.
+    /// Returns the list, where it came from, and a warning when a copy in `dir` couldn't be read.
     pub fn load(dir: Option<&Path>) -> (Self, &'static str, Option<String>) {
         let built_in = BUILT.clone();
         let Some(path) = dir.map(|d| d.join("compat.toml")).filter(|p| p.is_file()) else { return (built_in, "built in", None) };
         match read(&path, 4 << 20).ok_or_else(|| "unreadable".to_string()).and_then(|b| Self::parse(&String::from_utf8_lossy(&b))) {
-            Ok(m) if m.updated > built_in.updated => (m, "from the compat.toml next to the app", None),
-            Ok(_) => (built_in, "built in", Some(format!("{} is older than the built-in list, so it was ignored.", path.display()))),
+            Ok(m) if m.updated > built_in.updated => (m, if cfg!(target_os = "macos") { "from the compat.toml in the app's settings folder" } else { "from the compat.toml next to the app" }, None),
+            Ok(_) => (built_in, "built in", None),      // an older copy, such as one Updates took in before this release
             Err(e) => (built_in, "built in", Some(format!("{} couldn't be read ({e}), so the built-in list is used.", path.display()))),
         }
     }
@@ -178,10 +178,35 @@ pub fn cmp_ver(a: &str, b: &str) -> Ordering {
     (0..a.len().max(b.len())).map(|i| a.get(i).unwrap_or(&0).cmp(b.get(i).unwrap_or(&0))).find(|o| o.is_ne()).unwrap_or(Ordering::Equal)
 }
 
+/// A game patch, as CDPR names it ("2.51" is 2.5 hotfix 1, "2.01" is 2.0 hotfix 1) or as Cyberpunk2077.exe's product version
+/// holds it ("2.5.1", or "2.51.0"), as [major, minor, hotfix], so every form compares the same.
+pub fn patch(v: &str) -> [u64; 3] {
+    let p = parts(v);
+    let g = |i: usize| p.get(i).copied().unwrap_or(0);
+    let two = v.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty()).nth(1).is_some_and(|s| s.len() == 2);
+    if two && g(2) == 0 { [g(0), g(1) / 10, g(1) % 10] } else { [g(0), g(1), g(2)] }
+}
+
+/// The game patch a native file says it needs, from its own message "... ensure your game is updated to patch 2.51 or newer"
+/// (RED4ext's, in UTF-16), as written there.
+pub fn needs_patch(b: &[u8]) -> Option<String> {
+    let k: Vec<u8> = "ensure your game is updated to patch ".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let i = b.windows(k.len()).position(|w| w == k)? + k.len();
+    let s: String = char::decode_utf16(b[i..].chunks_exact(2).take(12).map(|c| u16::from_le_bytes([c[0], c[1]]))).map_while(Result::ok)
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '.').collect();
+    let s = s.trim_end_matches('.');
+    s.starts_with(|c: char| c.is_ascii_digit()).then(|| s.to_string())
+}
+
+/// Is a native file whose message asks for game patch `need` (see `needs_patch`) too new for game `build`?
+pub fn too_new(need: &str, build: &str) -> bool { patch(need) > patch(build) }
+
 /// (file version, product version) from a Windows exe or dll's VS_FIXEDFILEINFO, as four numbers each.
-pub fn pe_version(path: &Path) -> Option<([u64; 4], [u64; 4])> {
+pub fn pe_version(path: &Path) -> Option<([u64; 4], [u64; 4])> { pe_version_in(&read(path, 512 << 20)?) }
+
+/// The same, from the file's bytes.
+pub fn pe_version_in(b: &[u8]) -> Option<([u64; 4], [u64; 4])> {
     const SIG: [u8; 8] = [0xBD, 0x04, 0xEF, 0xFE, 0, 0, 1, 0];   // signature + structure version 1.0
-    let b = read(path, 512 << 20)?;
     let i = b.windows(8).position(|w| w == SIG)?;
     let d = |k: usize| b.get(i + 8 + 4 * k..i + 12 + 4 * k).map(|s| u64::from(u32::from_le_bytes(s.try_into().unwrap())));
     let four = |hi: u64, lo: u64| [hi >> 16, hi & 0xffff, lo >> 16, lo & 0xffff];
@@ -255,8 +280,15 @@ pub fn stray(rel: &str) -> bool {
     unit(rel).is_some_and(|u| u.len() < rel.len()) || rel.to_ascii_lowercase().strip_prefix("r6/storages/").is_some_and(|t| t.split('/').count() > 1)
 }
 
-/// The name a mod entry goes by, for finding its other parts: "archive/pc/mod/X.archive.xl" and "r6/scripts/X" -> "x".
-pub fn key(unit: &str) -> String { unit.rsplit('/').next().unwrap_or("").split('.').next().unwrap_or("").to_lowercase() }
+/// A mod entry's name up to its first dot, lowercase: "archive/pc/mod/!X.archive.xl" -> "!x".
+pub fn stem(unit: &str) -> String { unit.rsplit('/').next().unwrap_or("").split('.').next().unwrap_or("").to_lowercase() }
+/// The name it goes by across mod folders: its stem past leading load-order marks ("!x" -> "x", so "r6/scripts/X" matches).
+/// A `*` stays, and a name of marks alone keeps them.
+pub fn key(unit: &str) -> String {
+    let s = stem(unit);
+    let t = s.trim_start_matches(|c: char| !c.is_alphanumeric() && c != '*');
+    if t.is_empty() { s } else { t.to_string() }
+}
 
 pub fn files(dir: &Path) -> impl Iterator<Item = PathBuf> + use<> { fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()) }
 pub fn name(p: &Path) -> String { p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()) }
@@ -1106,10 +1138,11 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
     let mut last = exe_v.as_deref().filter(|_| !env.mac).and_then(|e| last_launch(&roots, e, &framework, &entries));
     let dir = |u: &str| u.rsplit_once('/').map_or(String::new(), |x| x.0.to_lowercase());
     let matching = |own: &[String], kin: Kin| {                     // (root, entry, own?), its own first
-        let keys: Vec<(String, String)> = own.iter().map(|u| (key(u), dir(u))).filter(|k| !k.0.is_empty()).collect();
+        let keys: Vec<(String, String, String)> = own.iter().map(|u| (key(u), stem(u), dir(u))).filter(|k| !k.0.is_empty()).collect();
         let mut v: Vec<(usize, String, bool)> = entries.iter().enumerate().flat_map(|(r, list)| list.iter().map(move |u| (r, u))).filter_map(|(r, u)| {
             let mine = own.iter().any(|o| wild(o, u));
-            let same = kin != Kin::No && keys.iter().any(|(k, d)| wild(k, &key(u)) && (kin == Kin::Any || *d == dir(u) && roots[r].join(u).is_file()));
+            // across folders by key; beside a leftover only by its exact stem, so a current version renamed for load order isn't taken
+            let same = kin != Kin::No && keys.iter().any(|(k, s, d)| if kin == Kin::Any { wild(k, &key(u)) } else { wild(s, &stem(u)) && *d == dir(u) && roots[r].join(u).is_file() });
             ((mine || same) && !framework(u)).then(|| (r, u.clone(), mine))
         }).collect();
         v.sort_by_key(|(_, u, mine)| (!mine, u.to_lowercase()));
@@ -1164,7 +1197,7 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
     }
     // the Framework Net: cores, overlaps and the certain breaks among them
     let mut have: BTreeSet<String> = m.framework.iter().filter(|e| e.detect.iter().any(|d| find(d).is_some())).map(|e| e.name.clone()).collect();
-    // redscript 1.0 (unreleased, previews only) can't compile a call two same-signature functions match; 0.5 runs the first
+    // redscript 1.0 can't compile a call two same-signature functions match; 0.5 runs the first
     let k = b"multiple functions or methods match";
     if find("engine/tools/scc_lib.dll").and_then(|p| read(&p, 32 << 20)).is_some_and(|b| b.windows(k.len()).any(|w| w == k)) { have.insert("redscript 1.0".into()); }
     let mut mods = crate::net::mods(&roots, &entries, &index, &owner, &framework, &env.net);
@@ -1199,8 +1232,11 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
         let fw = i < m.framework.len();
         if e.detect.iter().all(|d| find(d).is_none()) { if fw { state.insert(&e.name, None); } continue }
         installed.push(e);
-        let version = e.detect.first().and_then(|d| find(d)).filter(|p| p.is_file() && ext(p, &["dll", "exe", "asi"])).and_then(|p| pe_version(&p)).map(|(f, _)| show([f[0], f[1], f[2], 0], 3))
-            .or_else(|| e.detect.first().and_then(|d| meta_of(d).0));
+        let native = e.detect.first().and_then(|d| find(d)).filter(|p| p.is_file() && ext(p, &["dll", "exe", "asi"]));
+        let bytes = native.and_then(|p| read(&p, 512 << 20));
+        let version = bytes.as_deref().and_then(pe_version_in).map(|(f, _)| show([f[0], f[1], f[2], 0], 3)).or_else(|| e.detect.first().and_then(|d| meta_of(d).0));
+        // a release made for a later game patch than this one, by its own "updated to patch X or newer" message (RED4ext's)
+        let newer = bytes.as_deref().filter(|_| build.is_some()).and_then(needs_patch).filter(|n| too_new(n, &b));
         let folders: Vec<String> = e.detect.iter().filter_map(|d| mod_folder(d)).collect();
         claimed.extend(folders.iter().cloned());
         let refusal = refused.iter().find(|r| folders.contains(&r.folder));
@@ -1211,6 +1247,8 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
         let notes: Vec<Note> = e.notes.iter().filter(|n| build.as_deref().is_some_and(|b| cmp_ver(&n.build, b).is_eq())).cloned().collect();
         let min = build.as_deref().and_then(|b| e.min.iter().find(|(k, _)| cmp_ver(k, b).is_eq())).map(|(_, v)| v);
         let (status, why) = if let Some(r) = refusal { (Red, r.why.clone()) }
+            else if let Some(n) = newer { (Red, format!(
+                "This release is for game patch {n} or newer, so it won't start on game {b} and nothing that needs it will load. Install the newest {} release made for game {b}, or update the game.", e.name)) }
             else if let Some(p) = e.parts.iter().find(|p| find(p).is_none()) { (Red, format!("{p} is missing, so it can't load. Reinstall {}.", e.name)) }
             else if let Some(l) = no_override { (Red, format!(
                 "Wine loads its own {l}.dll unless told otherwise, so this won't load. Add the Steam launch option WINEDLLOVERRIDES=\"winmm,version=n,b\" %command%.")) }
@@ -1319,7 +1357,7 @@ pub fn scan(m: &Manifest, game: &Path, mo2: &[PathBuf], env: &Env) -> Result<Rep
     if env.mac { for r in &mut rows { r.remove.clear() } }         // a Mac only reports: nothing is offered for removal
     let installed = std::sync::Arc::new(crate::net::Installed { has: have,
         frameworks: m.framework.iter().map(|e| (e.name.clone(), e.detect.iter().chain(&e.parts).cloned().collect())).collect(),
-        mods, fw, mac: env.mac, game: game.to_path_buf(), clashes: m.pattern.iter().filter(applies).filter(|p| p.reads()).cloned().collect(), ..Default::default() });
+        mods, fw, mac: env.mac, game: game.to_path_buf(), build: build.clone(), clashes: m.pattern.iter().filter(applies).filter(|p| p.reads()).cloned().collect(), ..Default::default() });
     Ok(Report { game: game.to_path_buf(), build, exe: exe_v, banner, rows, unlisted, last, crash_reporter: crash_reporter || env.mac, updated, vortex, net, mac: env.mac, installed })
 }
 
@@ -1362,7 +1400,7 @@ pub fn text(r: &Report, source: &str, updated: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::time::Duration;
 
@@ -1439,6 +1477,31 @@ mod tests {
         assert_eq!(show([1, 31, 0, 0], 3), "1.31.0");
     }
 
+    /// RED4ext's message naming the game patch it needs, as the dll holds it (UTF-16).
+    pub fn red4ext_says(n: &str) -> Vec<u8> {
+        format!("To use this version of RED4ext, ensure your game is updated to patch {n} or newer\0").encode_utf16().flat_map(u16::to_le_bytes).collect()
+    }
+
+    #[test]
+    fn red4ext_for_a_later_patch() {
+        // CDPR's "2.51" and both forms the exe's product version may take
+        assert_eq!(["2.51", "2.5.1", "2.51.0", "2.5", "2.12a", "2.01"].map(patch), [[2, 5, 1], [2, 5, 1], [2, 5, 1], [2, 5, 0], [2, 1, 2], [2, 0, 1]]);
+        assert!(too_new("2.1", "2.01") && !too_new("2.02", "2.1"));
+        assert!(too_new("2.51", "2.5") && too_new("2.6", "2.51") && ![("2.51", "2.5.1"), ("2.51", "2.51"), ("2.5", "2.5"), ("2.51", "2.6")].iter().any(|(n, b)| too_new(n, b)));
+        assert_eq!(needs_patch(&[&b"MZ\0"[..], &red4ext_says("2.51")].concat()).as_deref(), Some("2.51"));     // at an odd offset too
+        assert_eq!(needs_patch(b"ensure your game is updated to patch 2.51 or newer"), None);                    // only RED4ext's UTF-16 message
+        assert_eq!([needs_patch(&red4ext_says("%s")), needs_patch(&red4ext_says("2.6."))], [None, Some("2.6".into())]);
+        for (game, red) in [([2, 5, 0, 0], true), ([2, 5, 1, 0], false), ([2, 51, 0, 0], false)] {
+            let dir = install(&format!("r4-{}-{}", game[1], game[2]), game, &[("red4ext/RED4ext.dll", Some([1, 32, 0, 0]))]);
+            let dll = dir.join("red4ext/RED4ext.dll");
+            fs::write(&dll, [fs::read(&dll).unwrap(), red4ext_says("2.51")].concat()).unwrap();
+            let r = scan(&Manifest::parse(LIST).unwrap(), &dir, &[], &NO_ENV).unwrap();
+            let row = r.rows.iter().find(|x| x.name == "RED4ext").unwrap();
+            assert_eq!((row.status == Status::Red, row.why.starts_with("This release is for game patch 2.51 or newer, so it won't start on game 2.5 ")), (red, red), "{game:?}: {}", row.why);
+            fs::remove_dir_all(&dir).unwrap();
+        }
+    }
+
     #[test]
     fn built_in_list_is_valid() { Manifest::parse(BUILT_IN).unwrap(); }
 
@@ -1448,6 +1511,13 @@ mod tests {
         assert!(!r.crash_reporter && text(&r, "", "").contains("Crashes aren't shown") && text(&r, "", "").contains("/mods/34403"));
         let (r, _) = verdicts([2, 5, 0, 0], &[("red4ext/RED4ext.dll", Some([1, 31, 0, 0])), ("bin/x64/plugins/AdvancedCrashReporter.asi", None)], "acr");
         assert!(r.crash_reporter && !text(&r, "", "").contains("Crashes aren't shown"));
+    }
+
+    #[test]
+    fn key_skips_load_order_marks() {
+        assert_eq!(key("archive/pc/mod/!JustTv.archive.xl"), key("r6/scripts/JustTv"), "a leading ! or # only sets load order");
+        assert_eq!((key("archive/pc/mod/###-Glass Fix.archive"), key("archive/pc/mod/0_Base.archive"), key("r6/scripts/*.reds")), ("glass fix".into(), "0_base".into(), "*".into()));
+        assert_eq!((key("archive/pc/mod/###.archive"), stem("r6/scripts/_Foo"), stem("r6/scripts/Foo")), ("###".into(), "_foo".into(), "foo".into()), "marks alone stay; the Net groups by stem");
     }
 
     #[test]
@@ -1899,12 +1969,12 @@ mod tests {
             text = \"t\"\nsource = \"s\"\ndate = \"d\"\n[[mod]]\nname = \"Broken\"\nnexus_id = 9\ndetect = [\"r6/scripts/Broken\"]\nneeds = [\"ArchiveXL\"]\n")
             .replacen("needs = [\"RED4ext\"]", "needs = [\"RED4ext\"]\nmin = { \"2.5\" = \"1.28.0\" }", 1);    // ArchiveXL 1.20 is too old, so Broken is red
         let files = [("red4ext/RED4ext.dll", Some([1, 31, 0, 0])), ("r6/scripts/Broken/b.reds", None), ("r6/tweaks/broken/t.yaml", None),
-                     ("archive/pc/mod/Broken.archive", None), ("archive/pc/mod/Broken.archive.xl", None), ("archive/pc/mod/BrokenAddon.archive", None),
+                     ("archive/pc/mod/Broken.archive", None), ("archive/pc/mod/Broken.archive.xl", None), ("archive/pc/mod/BrokenAddon.archive", None), ("archive/pc/mod/!Broken.archive", None),
                      ("bin/x64/plugins/cyber_engine_tweaks/mods/Broken/init.lua", None), ("archive/pc/mod/Old-1.0.archive", None),
                      ("red4ext/plugins/ArchiveXL/ArchiveXL.dll", Some([1, 20, 0, 0])), ("r6/scripts/ArchiveXL/x.reds", None)];
         let (r, _) = run(&list, [2, 5, 0, 0], &files, "remove", &NO_ENV);
         let of = |n: &str| r.rows.iter().find(|x| x.name == n).unwrap();
-        assert_eq!(of("Broken").remove, [("r6/scripts/Broken".to_string(), Part::Own), ("archive/pc/mod/Broken.archive".into(), Part::Kin),
+        assert_eq!(of("Broken").remove, [("r6/scripts/Broken".to_string(), Part::Own), ("archive/pc/mod/!Broken.archive".into(), Part::Kin), ("archive/pc/mod/Broken.archive".into(), Part::Kin),
             ("archive/pc/mod/Broken.archive.xl".into(), Part::Kin), ("bin/x64/plugins/cyber_engine_tweaks/mods/Broken".into(), Part::Kin), ("r6/tweaks/broken".into(), Part::Kin)]);
         assert!(of("ArchiveXL").status == Status::Red && of("ArchiveXL").remove.is_empty(), "a framework is never offered");
         assert_eq!(of("Old leftover").remove, [("archive/pc/mod/Old-1.0.archive".to_string(), Part::Own)]);

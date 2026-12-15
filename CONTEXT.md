@@ -48,7 +48,7 @@ A single file a mod keeps outside its own **Mod entries**: inside another mod's 
 _Avoid_: leftover (a **Leftover** is a file the **Last launch** shows is in the way)
 
 **Companion**:
-A **Mod entry** with the same name as a red mod's own entry, in another mod folder or beside it (e.g. r6/tweaks/X next to r6/scripts/X, or X.archive next to X.xl). It's offered with the mod and marked "same name". For a **Leftover**, only files beside it count, so the mod's current version is never offered.
+A **Mod entry** with the same name as a red mod's own entry, in another mod folder or beside it (e.g. r6/tweaks/X next to r6/scripts/X, or X.archive next to X.xl). It's offered with the mod and marked "same name". Across mod folders, leading load-order marks don't count (`!X.archive` goes with r6/scripts/X). For a **Leftover**, only files beside it count, so the mod's current version is never offered.
 
 **Add-on**:
 A mod whose scripts build on a red mod: they import a module only that mod declares, or use a class or function it defines in a module they import or add to (EquipmentEx's add-ons add to its module). Without the red mod, redscript can't compile the add-on, which stops every script mod, so Remove offers the add-on and its **Companions** with the mod, marked "builds on X". Mods that build on an add-on count too. An import under `@if(ModuleExists(..))` is optional and doesn't count.
@@ -74,7 +74,7 @@ the maintainer's curated file for the **Framework Net**: each archive **Suite co
 _Avoid_: manifest v2, compat.toml 2
 
 **Overlap**:
-Two installed mods replacing the same game file or the same script method, adding the same method or field to a class, or defining the same global function (red instead with a preview of the upcoming redscript 1.0, which won't compile that pair), so only one of them takes effect. A wrap that never calls the original counts as a replace; next to another mod's wrap of the same method it's an Overlap too, since that wrap may never run. The **Framework Net** shows it as a neutral note naming both, and the winner where it can tell (for archives, the one earlier by name; never with a **Mods menu mod**, since which copy the game takes then isn't known). When one mod replaces a method and another wraps it, both still run, so that is only a detail line inside the replacing mod's row. Two mods wrapping the same method chain safely and aren't shown. Never a verdict.
+Two installed mods replacing the same game file or the same script method, adding the same method or field to a class, or defining the same global function (red instead with redscript 1.0 installed, which won't compile that pair), so only one of them takes effect. A wrap that never calls the original counts as a replace; next to another mod's wrap of the same method it's an Overlap too, since that wrap may never run. The **Framework Net** shows it as a neutral note naming both, and the winner where it can tell (for archives, the one earlier by name; never with a **Mods menu mod**, since which copy the game takes then isn't known). When one mod replaces a method and another wraps it, both still run, so that is only a detail line inside the replacing mod's row. Two mods wrapping the same method chain safely and aren't shown. Never a verdict.
 _Avoid_: conflict, clash (a clash is a known break the **Compatibility manifest** names as a **Pattern**)
 
 **Pre-install check**:

@@ -1,6 +1,6 @@
 //! The **Framework Net** (CONTEXT.md): what each mod needs and changes, read from its own files, and what that means
 //! together. Read-only, like check.rs. A row is red only for a certain break; an **Overlap** is a neutral note.
-use crate::check::{Hook, Reds, Script, cmp_ver, count, ext, files, key, list, name, read, resolve, walk, wild};
+use crate::check::{Hook, Reds, Script, cmp_ver, count, ext, files, list, name, read, resolve, stem, walk, wild};
 use serde::Deserialize;
 use std::{collections::{BTreeMap, BTreeSet}, fs, io::{self, Read, Seek, SeekFrom}, path::{Path, PathBuf}, sync::LazyLock};
 
@@ -72,8 +72,8 @@ impl List {
     pub fn load(dir: Option<&Path>) -> (Self, &'static str, Option<String>) {
         let Some(p) = dir.map(|d| d.join("net.toml")).filter(|p| p.is_file()) else { return (BUILT.clone(), "built in", None) };
         match read(&p, 4 << 20).ok_or_else(|| "unreadable".to_string()).and_then(|b| Self::parse(&String::from_utf8_lossy(&b))) {
-            Ok(l) if l.updated > BUILT.updated => (l, "from the net.toml next to the app", None),
-            Ok(_) => (BUILT.clone(), "built in", Some(format!("{} is older than the built-in Net list, so it was ignored.", p.display()))),
+            Ok(l) if l.updated > BUILT.updated => (l, if cfg!(target_os = "macos") { "from the net.toml in the app's settings folder" } else { "from the net.toml next to the app" }, None),
+            Ok(_) => (BUILT.clone(), "built in", None),
             Err(e) => (BUILT.clone(), "built in", Some(format!("{} couldn't be read ({e}), so the built-in Net list is used.", p.display()))),
         }
     }
@@ -292,6 +292,7 @@ pub struct Installed {
     pub mods: Vec<Mod>, pub fw: BTreeSet<String>, pub has: BTreeSet<String>, pub frameworks: Vec<(String, Vec<String>)>,
     pub mac: bool, pub game: PathBuf, pub game_files: std::sync::OnceLock<BTreeSet<u64>>, pub read: std::sync::OnceLock<Vec<Mod>>,
     pub clashes: Vec<crate::check::Pattern>,    // the list's file-reading patterns for this game build
+    pub build: Option<String>,                  // the game's product version, as the report shows it
 }
 
 /// The Net: its rows, its certain breaks, how many mods are engine-reaching and how many are **Mods menu mods**, and a
@@ -308,7 +309,7 @@ pub fn mods(roots: &[&Path], entries: &[Vec<String>], scripts: &[Script], owner:
         for u in l.iter().filter(|u| !skip(u)) {
             let (k, name) = if r != g { (String::new(), crate::check::name(roots[r])) } else if let Some(o) = owner(u) { (o.to_lowercase(), o) } else {
                 let n = u.rsplit('/').next().unwrap_or(u);
-                (key(u), n.split('.').next().filter(|s| !s.is_empty()).unwrap_or(n).to_string())
+                (stem(u), n.split('.').next().filter(|s| !s.is_empty()).unwrap_or(n).to_string())
             };
             let m = by.entry((r, k)).or_insert_with(|| Mod { name, root: r, ..Default::default() });
             m.entries.push(u.clone());
@@ -440,10 +441,10 @@ pub fn net(mods: &mut [Mod], nl: &List, has: &dyn Fn(&str) -> bool, fw: &BTreeSe
             }
         }
     }
-    let mut same = vec![];      // one function (same parameter types) from two mods: redscript 0.5 runs the first; 1.0 (unreleased) refuses
+    let mut same = vec![];      // one function (same parameter types) from two mods: redscript 0.5 runs the first; 1.0 refuses
     for (a, b, what) in twice {
         let f = what.contains('(');
-        if f && !has("redscript 1.0") { same.push((a.min(b), a.max(b), format!("Both define the function {what}: redscript runs one of them for both mods, but the upcoming redscript 1.0 won't compile the pair."))); continue }
+        if f && !has("redscript 1.0") { same.push((a.min(b), a.max(b), format!("Both define the function {what}: redscript 0.5 runs one of them for both mods, but redscript 1.0 won't compile the pair."))); continue }
         n.breaks.push(Break { at: b, entry: mods[b].entries[0].clone(), name: mods[b].name.clone(), why: format!(
             "It and {} both define {}{what}, so redscript{} can't compile them together, which stops every script mod. If one is an older copy of the other, remove it.",
             mods[a].name, if f { "the function " } else { "" }, if f { " 1.0" } else { "" }) });
@@ -758,7 +759,7 @@ mod tests {
         let n = run(false);
         assert!(n.breaks.is_empty(), "redscript 0.5 compiles them: {:?}", n.breaks);
         assert_eq!(n.overlaps.iter().map(|r| (r.title.as_str(), r.lines.clone())).collect::<Vec<_>>(), [("Pre-2p0SkillChecks and Pre-2p0AccessPointScaling",
-            vec!["Both define the function PrepRegisterListener(ref<IScriptable>): redscript runs one of them for both mods, but the upcoming redscript 1.0 won't compile the pair.".to_string()])],
+            vec!["Both define the function PrepRegisterListener(ref<IScriptable>): redscript 0.5 runs one of them for both mods, but redscript 1.0 won't compile the pair.".to_string()])],
             "Odd(Int32) and Odd(Float) are overloads");
         let n = run(true);
         assert_eq!(n.breaks.len(), 1);

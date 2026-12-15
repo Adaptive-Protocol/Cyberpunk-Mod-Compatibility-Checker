@@ -31,32 +31,29 @@
 # (CET: the release made for 2.5; ArchiveXL: its first release for 2.5). `needs` were inferred from each archive's
 # file types and still need checking against each mod page's requirements.
 #
-# List 2.51.1, 2026-12-14: game 2.51 added as a draft. The patch is listed under two keys, "2.5.1" and "2.51", because no
-# 2.51 exe was at hand to read: RED4ext logs the product version as major.minor then the patch digit with no dot, and its
-# logs show "2.51" (RED4ext-Compatibility-Research's exe table, RED4ext issue #171), which makes the exe's own product
-# version 2.5.1; "2.51" covers the other reading. Whichever the exe doesn't carry never matches. Drop it once a 2.51 exe
-# has been read. Every `min` for the patch is therefore written twice.
-
+# List 2.51.1, 2026-12-14: game 2.51 added as a draft, under the key "2.5.1": the maintainer's 2.51 exe reports product
+# version 2.5.1 (read by the app, 2026-12-14), as RED4ext's logs suggested (major.minor then the patch digit: "2.51").
+# Confirmed 2026-12-15 by a launch test on that install.
 schema = 1
-updated = "2026-12-14"
+updated = "2026-12-15"
 
 [[build]]
 game = "2.5"
 confirmed = true
 
 [[build]]
-game = "2.5.1"                                # patch 2.51 (exe file version 3.0.88.65183), released 2026-12-08; draft: no launch test yet
-
-[[build]]
-game = "2.51"                                 # the same patch, under the other reading of its product version
+game = "2.5.1"                                # patch 2.51 (exe file version 3.0.88.65183), released 2026-12-08
+confirmed = true                              # 2026-12-15: the maintainer launched it and loaded a new game with RED4ext, CET, ArchiveXL, TweakXL, Codeware, Input Loader,
+                                              # AudioXL and PhotoMode-EX at the 2.51 versions below. Most other RED4ext plugins were moved out for that test, so a mod
+                                              # without a 2.5.1 `min` shows OK here on the same rule as on 2.5, not because it was loaded.
 
 [[framework]]
 name = "RED4ext"
 nexus_id = 2380
 detect = ["red4ext/RED4ext.dll"]
 parts = ["bin/x64/winmm.dll"]                 # RED4ext's loader
-min = { "2.5" = "1.31.0", "2.5.1" = "1.32.0", "2.51" = "1.32.0" }   # 1.32.0, 2026-12-14: the first release for 2.51 (Nexus file); 1.31.1 doesn't start on 2.51 (RED4ext issue #171).
-                                              # 1.32.0 itself asks for "patch 2.51 or newer" (its own message), so it is not for 2.5; the list has no way to say that.
+min = { "2.5" = "1.31.0", "2.5.1" = "1.32.0" }   # 1.32.0, 2026-12-14: the first release for 2.51 (Nexus file); 1.31.1 doesn't start on 2.51 (RED4ext issue #171).
+                                              # 1.32.0 itself asks for "patch 2.51 or newer" (its own message), so it is not for 2.5; the app (2.51.1 on) reads that message and shows it red there.
 
 [[framework]]
 name = "Cyber Engine Tweaks"
@@ -65,7 +62,7 @@ detect = ["bin/x64/plugins/cyber_engine_tweaks.asi"]
 parts = ["bin/x64/version.dll"]               # the ASI loader that ships with CET
 vcredist = "14.40.33810"                      # CET wiki, troubleshooting (wiki.redmodding.org/cyber-engine-tweaks), 2026-11-04
 build_locked = true
-min = { "2.5" = "1.38.0", "2.5.1" = "1.39.0", "2.51" = "1.39.0" }   # 1.39.0, 2026-12-10: release titled "Game version 2.51"
+min = { "2.5" = "1.38.0", "2.5.1" = "1.39.0" }   # 1.39.0, 2026-12-10: release titled "Game version 2.51"; 1.39.2, 2026-12-14: Nexus file "CET 1.39.2 - Game version 2.51" (the .asi reads 1.39.2), nothing seen that rules out 1.39.0
 
 [[framework]]
 name = "redscript"
@@ -76,21 +73,21 @@ detect = ["engine/tools/scc.exe"]
 name = "ArchiveXL"
 nexus_id = 4198
 detect = ["red4ext/plugins/ArchiveXL/ArchiveXL.dll"]
-min = { "2.5" = "1.28.0", "2.5.1" = "1.29.0", "2.51" = "1.29.0" }   # 1.28.0, 2026-10-25: "Updated compatibility to game patch 2.5" (release notes); 1.29.0, 2026-12-14: its first full release for 2.51 (Nexus file; 2.51 support began in the 1.29.0 betas)
+min = { "2.5" = "1.28.0", "2.5.1" = "1.29.0" }   # 1.28.0, 2026-10-25: "Updated compatibility to game patch 2.5" (release notes); 1.29.0, 2026-12-14: its first full release for 2.51 (Nexus file; 2.51 support began in the 1.29.0 betas)
 needs = ["RED4ext"]
 
 [[framework]]
 name = "TweakXL"
 nexus_id = 4197
 detect = ["red4ext/plugins/TweakXL/TweakXL.dll"]
-min = { "2.5" = "1.12.0", "2.5.1" = "1.13.0", "2.51" = "1.13.0" }   # 1.13.0, 2026-12-14: "Added support for game patch 2.51" (release notes)
+min = { "2.5" = "1.12.0", "2.5.1" = "1.13.0" }   # 1.13.0, 2026-12-14: "Added support for game patch 2.51" (release notes)
 needs = ["RED4ext"]
 
 [[framework]]
 name = "Codeware"
 nexus_id = 7780
 detect = ["red4ext/plugins/Codeware/Codeware.dll"]
-min = { "2.5" = "1.21.2", "2.5.1" = "1.22.0", "2.51" = "1.22.0" }   # 1.22.0, 2026-12-14: "Added support for game patch 2.51" (release notes)
+min = { "2.5" = "1.21.2", "2.5.1" = "1.22.0" }   # 1.22.0, 2026-12-14: "Added support for game patch 2.51" (release notes)
 needs = ["RED4ext"]
 
 [[framework]]
@@ -105,12 +102,13 @@ nexus_id = 4885
 detect = ["red4ext/plugins/mod_settings/mod_settings.dll"]
 min = { "2.5" = "0.2.28" }
 needs = ["RED4ext", "redscript", "ArchiveXL"]
+notes = [{ build = "2.5.1", text = "Version 0.2.38 closes the game at launch on patch 2.51: \"Failed to find the address for the hash (3298233196) provided by the plugin\". It needs an update for 2.51; until then the game only starts without it, and the mods that need it won't work.", source = "the maintainer's 2.51 install", date = "2026-12-14" }]
 
 [[framework]]
 name = "Input Loader"
 nexus_id = 4575
 detect = ["red4ext/plugins/input_loader/input_loader.dll"]
-min = { "2.5" = "0.2.6" }
+min = { "2.5" = "0.2.6", "2.5.1" = "0.2.7" }   # 0.2.7, 2026-12-14: Nexus file released after patch 2.51 (the DLL reads 0.2.7)
 needs = ["RED4ext"]
 
 [[framework]]
@@ -142,6 +140,13 @@ name = "Wardrobe UI Improvements"
 nexus_id = 36262
 detect = ["r6/scripts/WardrobeTabs"]
 needs = ["RED4ext", "redscript", "ArchiveXL", "TweakXL", "Codeware"]   # its README, 1.0.7
+
+[[mod]]
+name = "Drive an Aerial Vehicle"
+nexus_id = 5208
+detect = ["red4ext/plugins/DriveAerialVehicle/DriveAerialVehicle.dll"]   # its archive, CET, script and tweak entries share the name
+needs = ["RED4ext"]
+notes = [{ build = "2.5.1", text = "Version 3.5.0 closes the game at launch on patch 2.51: \"Failed to find the address for the hash (3303544265) provided by the plugin\" (DAV API 3.5.0). It needs an update for 2.51; remove it until then.", source = "the maintainer's 2.51 install", date = "2026-12-14" }]
 
 [[mod]]
 name = "Appearance Menu Mod"
@@ -213,6 +218,7 @@ needs = ["RED4ext"]
 name = "PhotoMode-EX"
 nexus_id = 18839
 detect = ["red4ext/plugins/PhotoModeEx/PhotoModeEx.dll"]
+min = { "2.5" = "1.5.0", "2.5.1" = "1.5.2" }   # 1.5.0 ran on the maintainer's 2.5 install; it closes the game at launch on 2.51 ("Failed to find the address for the hash (3043759683)", the maintainer's install, 2026-12-14); 1.5.2 is the Nexus file of 2026-12-14 (the DLL reads 1.5.2)
 needs = ["RED4ext"]
 
 # 2026-11-08: two mods built before 2.5 replaced the game's sound index files and muted menu, footstep, tire and ambient
@@ -277,3 +283,27 @@ none = ["r6/scripts/WEAVE/*.reds"]
 text = "EquipmentEx.reds is WEAVE's version of it, but WEAVE's scripts aren't installed. redscript can't compile that file without them, which stops every script mod. Install Equipment-EX again, or WEAVE."
 source = "maintainer's 2.5 install, redscript log of 2026-11-04; WEAVE 1.6.4 file"
 date = "2026-12-04"
+
+# 2026-12-15: AudioXL's DLLs carry no version, but 0.12.0 (Nexus file of 2026-12-14) ships one build per game patch
+# and is the first with builds/AudioXL_2_51.dll. That an older copy fails on 2.51 is inferred from that, not observed.
+[[pattern]]
+name = "AudioXL without a build for patch 2.51"
+build = "2.5.1"
+nexus_id = 33442                              # AudioXL, to update
+all = ["red4ext/plugins/AudioXL/AudioXL.dll"]
+none = ["red4ext/plugins/AudioXL/builds/AudioXL_2_51.dll"]
+text = "This AudioXL has no build for patch 2.51 (builds/AudioXL_2_51.dll is missing). Install AudioXL 0.12.0 or newer."
+source = "AudioXL 0.12.0's files"
+date = "2026-12-15"
+
+# 2026-12-15: seen on the maintainer's 2.51 install. All The Rigs - Fem V 0.22.0alpha1 ("2.50 only") had its plugin moved
+# out while atr_player_rig_fem.archive(.xl) stayed: the archive swaps the female deformation rig and patches player_wa.ent,
+# and with nothing driving that rig the body is stretched in character creation. Removing the two rig files fixed it.
+[[pattern]]
+name = "All The Rigs - Fem V rig files without its plugin"
+all = ["archive/pc/mod/atr_player_rig_fem.archive"]
+none = ["red4ext/plugins/AllTheRigsFem/AllTheRigsFem.dll"]
+remove = ["archive/pc/mod/atr_player_rig_fem.archive", "archive/pc/mod/atr_player_rig_fem.archive.xl"]
+text = "All The Rigs - Fem V's rig files are installed but its plugin is missing, so the female body is stretched in character creation. Remove atr_player_rig_fem.archive and atr_player_rig_fem.archive.xl from archive/pc/mod; on patch 2.5 you can put the plugin back instead."
+source = "the maintainer's 2.51 install"
+date = "2026-12-15"
