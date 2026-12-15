@@ -1,6 +1,6 @@
 # What's safe on patch 2.51
 
-Draft, list 2.51.1, 2026-12-14. Patch 2.51 came out on 2026-12-08. No launch test has been run on it yet, so the app marks nothing OK on 2.51: a framework at or above the version below shows gray, and an older one shows red.
+List 2.51.1, 2026-12-15. Patch 2.51 came out on 2026-12-08. Confirmed by a launch test on 2026-12-15 (the game started and a new game loaded with the frameworks below): a framework at or above the version below shows green, and an older one shows red.
 
 **Updated for 2.51, with the lowest version to use:** RED4ext 1.32.0, Cyber Engine Tweaks 1.39.0, ArchiveXL 1.29.0, TweakXL 1.13.0, Codeware 1.22.0, Input Loader 0.2.7. RED4ext 1.31.1 and older don't start on 2.51 (source: [RED4ext issue #171](https://github.com/wopss/RED4ext/issues/171), 2026-12-08).
 

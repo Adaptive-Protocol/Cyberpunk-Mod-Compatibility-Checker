@@ -281,7 +281,9 @@ pub fn stray(rel: &str) -> bool {
 }
 
 /// The name a mod entry goes by, for finding its other parts: "archive/pc/mod/X.archive.xl" and "r6/scripts/X" -> "x".
-pub fn key(unit: &str) -> String { unit.rsplit('/').next().unwrap_or("").split('.').next().unwrap_or("").to_lowercase() }
+pub fn key(unit: &str) -> String {
+    unit.rsplit('/').next().unwrap_or("").split('.').next().unwrap_or("").trim_start_matches(|c: char| !c.is_alphanumeric() && c != '*').to_lowercase()
+}
 
 pub fn files(dir: &Path) -> impl Iterator<Item = PathBuf> + use<> { fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()) }
 pub fn name(p: &Path) -> String { p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()) }
@@ -1503,6 +1505,12 @@ pub(crate) mod tests {
         assert!(!r.crash_reporter && text(&r, "", "").contains("Crashes aren't shown") && text(&r, "", "").contains("/mods/34403"));
         let (r, _) = verdicts([2, 5, 0, 0], &[("red4ext/RED4ext.dll", Some([1, 31, 0, 0])), ("bin/x64/plugins/AdvancedCrashReporter.asi", None)], "acr");
         assert!(r.crash_reporter && !text(&r, "", "").contains("Crashes aren't shown"));
+    }
+
+    #[test]
+    fn key_skips_load_order_marks() {
+        assert_eq!(key("archive/pc/mod/!JustTv.archive.xl"), key("r6/scripts/JustTv"), "a leading ! or # only sets load order");
+        assert_eq!((key("archive/pc/mod/###-Glass Fix.archive"), key("archive/pc/mod/0_Base.archive"), key("r6/scripts/*.reds")), ("glass fix".into(), "0_base".into(), "*".into()));
     }
 
     #[test]

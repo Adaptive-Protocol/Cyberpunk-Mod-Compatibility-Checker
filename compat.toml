@@ -34,15 +34,17 @@
 # List 2.51.1, 2026-12-14: game 2.51 added as a draft, under the key "2.5.1": the maintainer's 2.51 exe reports product
 # version 2.5.1 (read by the app, 2026-12-14), as RED4ext's logs suggested (major.minor then the patch digit: "2.51").
 
+# 2026-12-15: 2.51 confirmed by a launch test on the maintainer's install (see the 2.5.1 build below).
 schema = 1
-updated = "2026-12-14"
+updated = "2026-12-15"
 
 [[build]]
 game = "2.5"
 confirmed = true
 
 [[build]]
-game = "2.5.1"                                # patch 2.51 (exe file version 3.0.88.65183), released 2026-12-08; draft: no launch test yet
+game = "2.5.1"                                # patch 2.51 (exe file version 3.0.88.65183), released 2026-12-08
+confirmed = true                              # 2026-12-15: the maintainer launched it and loaded a new game with the 2.51 frameworks below
 
 [[framework]]
 name = "RED4ext"
