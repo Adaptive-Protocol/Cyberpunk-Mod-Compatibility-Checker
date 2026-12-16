@@ -34,8 +34,12 @@
 # List 2.51.1, 2026-12-14: game 2.51 added as a draft, under the key "2.5.1": the maintainer's 2.51 exe reports product
 # version 2.5.1 (read by the app, 2026-12-14), as RED4ext's logs suggested (major.minor then the patch digit: "2.51").
 # Confirmed 2026-12-15 by a launch test on that install.
+#
+# List 2.51.2, 2026-12-16: read from the maintainer's 2.51 install and its RED4ext log of 2026-12-15. Mod Settings 0.2.39
+# loads on 2.51, so its launch note is gone and it has a 2.51 `min`. Added RedData, RedFunctions, Mod Configuration Menu,
+# All The Rigs - Fem V (refused by RED4ext on 2.51) and New Game+. No new fields: every published version of the app reads it.
 schema = 1
-updated = "2026-12-15"
+updated = "2026-12-16"
 
 [[build]]
 game = "2.3.1"                                # patch 2.31, released 2025-09-11; draft: no launch test. The key assumes the exe reports product version 2.3.1,
@@ -108,9 +112,8 @@ needs = ["RED4ext", "redscript"]
 name = "Mod Settings"
 nexus_id = 4885
 detect = ["red4ext/plugins/mod_settings/mod_settings.dll"]
-min = { "2.5" = "0.2.28" }
+min = { "2.5" = "0.2.28", "2.5.1" = "0.2.39" }   # 0.2.38 closes the game at launch on 2.51 ("Failed to find the address for the hash (3298233196)", the maintainer's install, 2026-12-14); 0.2.39 is the Nexus file of 2026-12-14 and RED4ext loaded it there (its log, 2026-12-15)
 needs = ["RED4ext", "redscript", "ArchiveXL"]
-notes = [{ build = "2.5.1", text = "Version 0.2.38 closes the game at launch on patch 2.51: \"Failed to find the address for the hash (3298233196) provided by the plugin\". It needs an update for 2.51; until then the game only starts without it, and the mods that need it won't work.", source = "the maintainer's 2.51 install", date = "2026-12-14" }]
 
 [[framework]]
 name = "Input Loader"
@@ -130,6 +133,27 @@ name = "Audioware"
 nexus_id = 12001
 detect = ["red4ext/plugins/audioware/audioware.dll"]
 needs = ["RED4ext", "redscript", "Codeware"]
+
+# 2026-12-16: the three below were read from the maintainer's 2.51 install, where RED4ext loaded RedData 0.12.0, RedFunctions 0.22.3
+# and MCM Storage 0.10.15 (its log, 2026-12-15). Their DLLs carry no version, so there is no `min`; `needs` come from the
+# files each one installs.
+[[framework]]
+name = "RedData"
+nexus_id = 14139
+detect = ["red4ext/plugins/RedData/RedData.dll"]
+needs = ["RED4ext", "redscript"]              # it also installs r6/scripts/RedData
+
+[[framework]]
+name = "RedFunctions"
+nexus_id = 32312
+detect = ["red4ext/plugins/RedFunctions/RedFunctions.dll"]   # a loader for builds/RedFunctions_2_31, _2_50 and _2_51.dll; it also installs r6/scripts/RedFunctions
+needs = ["RED4ext", "redscript"]
+
+[[framework]]
+name = "Mod Configuration Menu"
+nexus_id = 31640
+detect = ["red4ext/plugins/MCMStorage/MCMStorage.dll"]   # a loader for builds/MCMStorage_2_50 and _2_51.dll; its script and CET folders are named ModConfigurationMenu
+needs = ["RED4ext", "Cyber Engine Tweaks", "redscript"]
 
 [[mod]]
 name = "Equipment-EX"
@@ -155,6 +179,19 @@ nexus_id = 5208
 detect = ["red4ext/plugins/DriveAerialVehicle/DriveAerialVehicle.dll"]   # its archive, CET, script and tweak entries share the name
 needs = ["RED4ext"]
 notes = [{ build = "2.5.1", text = "Version 3.5.0 closes the game at launch on patch 2.51: \"Failed to find the address for the hash (3303544265) provided by the plugin\" (DAV API 3.5.0). It needs an update for 2.51; remove it until then.", source = "the maintainer's 2.51 install", date = "2026-12-14" }]
+
+[[mod]]
+name = "All The Rigs - Fem V"
+nexus_id = 38261
+detect = ["red4ext/plugins/AllTheRigsFem/AllTheRigsFem.dll"]
+needs = ["RED4ext", "Cyber Engine Tweaks", "ArchiveXL"]   # its README, 0.22.0alpha1: it is opened in CET and its rig binding needs ArchiveXL
+notes = [{ build = "2.5.1", text = "Version 0.22.0alpha1 is for patch 2.5 only, and RED4ext doesn't load it on 2.51: \"incompatible with the current patch\". It needs an update for 2.51; until then remove it together with its atr_player_rig_fem files in archive/pc/mod.", source = "the maintainer's 2.51 install, RED4ext log; the mod's README", date = "2026-12-15" }]
+
+[[mod]]
+name = "New Game+"
+nexus_id = 15043
+detect = ["red4ext/plugins/NewGamePlus/NewGamePlus.dll"]   # its archive, scripts and tweaks sit in the same folder
+needs = ["RED4ext", "redscript", "ArchiveXL", "TweakXL"]   # from the files 1.5.0 installs; not yet seen loading on the maintainer's install
 
 [[mod]]
 name = "Appearance Menu Mod"
