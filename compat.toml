@@ -38,8 +38,11 @@
 # List 2.51.2, 2026-12-16: read from the maintainer's 2.51 install and its RED4ext log of 2026-12-15. Mod Settings 0.2.39
 # loads on 2.51, so its launch note is gone and it has a 2.51 `min`. Added RedData, RedFunctions, Mod Configuration Menu,
 # All The Rigs - Fem V (refused by RED4ext on 2.51) and New Game+. No new fields: every published version of the app reads it.
+#
+# List 2.51.3, 2026-12-17: the maintainer's 2.51 install after another launch. RED4ext 1.32.1 and New Game+ 1.5.0 loaded there,
+# and a Dedra Core updated in place stopped the script compile until its old Map.reds was gone (pattern below).
 schema = 1
-updated = "2026-12-16"
+updated = "2026-12-17"
 
 [[build]]
 game = "2.3.1"                                # patch 2.31, released 2025-09-11; draft: no launch test. The key assumes the exe reports product version 2.3.1,
@@ -66,6 +69,7 @@ detect = ["red4ext/RED4ext.dll"]
 parts = ["bin/x64/winmm.dll"]                 # RED4ext's loader
 min = { "2.3.1" = "1.29.0", "2.5" = "1.31.0", "2.5.1" = "1.32.0" }   # 1.29.0: "Add support for patch 2.31 and newer" (release notes). 1.32.0, 2026-12-14: the first release for 2.51 (Nexus file); 1.31.1 doesn't start on 2.51 (RED4ext issue #171).
                                               # 1.32.0 itself asks for "patch 2.51 or newer" (its own message), so it is not for 2.5; the app (2.51.1 on) reads that message and shows it red there.
+                                              # 1.32.1 loaded on the maintainer's 2.51 install (its log, 2026-12-17).
 
 [[framework]]
 name = "Cyber Engine Tweaks"
@@ -191,7 +195,7 @@ notes = [{ build = "2.5.1", text = "Version 0.22.0alpha1 is for patch 2.5 only, 
 name = "New Game+"
 nexus_id = 15043
 detect = ["red4ext/plugins/NewGamePlus/NewGamePlus.dll"]   # its archive, scripts and tweaks sit in the same folder
-needs = ["RED4ext", "redscript", "ArchiveXL", "TweakXL"]   # from the files 1.5.0 installs; not yet seen loading on the maintainer's install
+needs = ["RED4ext", "redscript", "ArchiveXL", "TweakXL"]   # from the files 1.5.0 installs; RED4ext loaded 1.5.0 on the maintainer's 2.51 install (its log, 2026-12-17)
 
 [[mod]]
 name = "Appearance Menu Mod"
@@ -352,3 +356,16 @@ remove = ["archive/pc/mod/atr_player_rig_fem.archive", "archive/pc/mod/atr_playe
 text = "All The Rigs - Fem V's rig files are installed but its plugin is missing, so the female body is stretched in character creation. Remove atr_player_rig_fem.archive and atr_player_rig_fem.archive.xl from archive/pc/mod; on patch 2.5 you can put the plugin back instead."
 source = "the maintainer's 2.51 install"
 date = "2026-12-15"
+
+# 2026-12-17: seen on the maintainer's 2.51 install. Dedra Core 1.10 (its scripts call themselves 0.10.1) has r6/scripts/DedraCore/Map.reds,
+# which calls DedraCoreFacts.MapPinsActive() from Core.reds. The next release (0.11.0 in its scripts) has no Map.reds and its
+# Core.reds no longer defines MapPinsActive. Installed over 1.10 without removing it first, the old Map.reds stayed and redscript
+# reported "method 'MapPinsActive' not found on 'DedraCore.DedraCoreFacts'", which stopped every script mod. Removing every Dedra Core
+# file and installing the new release alone fixed it. Both versions ship the same Dedra Core.archive, so net.toml can't tell them apart.
+[[pattern]]
+name = "Dedra Core (a script left from an older version)"
+nexus_id = 34882
+all = ["r6/scripts/DedraCore/Map.reds", "r6/scripts/DedraCore/Core.reds|!MapPinsActive"]
+text = "Dedra Core was updated over an older version, and the old Map.reds is still there. redscript can't compile it against the new Core.reds, which stops every script mod. Delete Map.reds from r6/scripts/DedraCore, or remove Dedra Core and install it again."
+source = "the maintainer's 2.51 install, redscript log; Dedra Core 1.10's files"
+date = "2026-12-17"
