@@ -41,8 +41,13 @@
 #
 # List 2.51.3, 2026-12-17: the maintainer's 2.51 install after another launch. RED4ext 1.32.1 and New Game+ 1.5.0 loaded there,
 # and a Dedra Core updated in place stopped the script compile until its old Map.reds was gone (pattern below).
+#
+# List 2.51.4, 2026-12-20: the maintainer's 2.51 install after a launch with RED4ext 1.32.3 and 32 plugins loaded (its log, 2026-12-19).
+# Added RedHttpClient, RedLocations, REDGraph and seven mods with native plugins. That launch ran redscript 0.5.32: with redscript 1.0.5
+# the compiler itself crashed (a stack overflow in scc_lib.dll before any error was logged) on the same 1,526 script files. scc.exe
+# carries no version, so the list can't tell the two apart and redscript has no note.
 schema = 1
-updated = "2026-12-17"
+updated = "2026-12-20"
 
 [[build]]
 game = "2.3.1"                                # patch 2.31, released 2025-09-11; draft: no launch test. The key assumes the exe reports product version 2.3.1,
@@ -159,6 +164,26 @@ nexus_id = 31640
 detect = ["red4ext/plugins/MCMStorage/MCMStorage.dll"]   # a loader for builds/MCMStorage_2_50 and _2_51.dll; its script and CET folders are named ModConfigurationMenu
 needs = ["RED4ext", "Cyber Engine Tweaks", "redscript"]
 
+# 2026-12-20: RED4ext loaded RedHttpClient 0.9.0, RedLocations 0.3.0 and REDGraph 0.7.5 on the maintainer's 2.51 install (its log,
+# 2026-12-19). Their DLLs carry no version, so there is no `min`; `needs` come from the folders each one installs.
+[[framework]]
+name = "RedHttpClient"
+nexus_id = 14192
+detect = ["red4ext/plugins/RedHttpClient/RedHttpClient.dll"]
+needs = ["RED4ext", "redscript"]              # it also installs r6/scripts/RedHttpClient
+
+[[framework]]
+name = "RedLocations"
+nexus_id = 41433
+detect = ["red4ext/plugins/RedLocations/RedLocations.dll"]
+needs = ["RED4ext", "redscript"]              # it also installs r6/scripts/RedLocations
+
+[[framework]]
+name = "REDGraph"
+nexus_id = 34967
+detect = ["red4ext/plugins/REDGraph/REDGraph.dll"]
+needs = ["RED4ext", "Cyber Engine Tweaks"]    # it also installs a CET mod folder of the same name
+
 [[mod]]
 name = "Equipment-EX"
 nexus_id = 6945
@@ -196,6 +221,49 @@ name = "New Game+"
 nexus_id = 15043
 detect = ["red4ext/plugins/NewGamePlus/NewGamePlus.dll"]   # its archive, scripts and tweaks sit in the same folder
 needs = ["RED4ext", "redscript", "ArchiveXL", "TweakXL"]   # from the files 1.5.0 installs; RED4ext loaded 1.5.0 on the maintainer's 2.51 install (its log, 2026-12-17)
+
+# 2026-12-20: the seven below all loaded on the maintainer's 2.51 install (RED4ext log, 2026-12-19), at the versions in each comment.
+[[mod]]
+name = "ACU - Character Customization"
+nexus_id = 3850
+detect = ["red4ext/plugins/ACU/acu_rs.dll"]   # loaded as acu-rs 4.1.9
+needs = ["RED4ext"]
+
+[[mod]]
+name = "Extended Character Creation"
+nexus_id = 39232
+detect = ["red4ext/plugins/ECCNative/ECCNative.dll"]   # 3.0.1; its scripts sit in the same folder
+needs = ["RED4ext", "redscript"]
+
+[[mod]]
+name = "CET Window Manager"
+nexus_id = 18448
+detect = ["red4ext/plugins/CET Window Manager/REDCetWM.dll"]   # loaded as RedCetWM 2.1.3
+needs = ["RED4ext", "Cyber Engine Tweaks"]
+
+[[mod]]
+name = "CET Decluttered"
+nexus_id = 38647
+detect = ["red4ext/plugins/CETDecluttered/CETDecluttered.dll"]   # 1.0.4
+needs = ["RED4ext", "Cyber Engine Tweaks"]
+
+[[mod]]
+name = "NSG Better Traffic LOD"
+nexus_id = 39132
+detect = ["red4ext/plugins/NSGBetterTrafficLOD/NSGBetterTrafficLOD.dll"]   # 1.0.1
+needs = ["RED4ext", "redscript"]
+
+[[mod]]
+name = "DismemberRange"
+nexus_id = 37530
+detect = ["red4ext/plugins/DismemberRange/DismemberRange.dll"]   # 1.0.0 in the DLL
+needs = ["RED4ext"]
+
+[[mod]]
+name = "Immersive Third Person"
+nexus_id = 32203
+detect = ["red4ext/plugins/ImmersiveThirdPerson/ImmersiveThirdPerson.dll"]   # 1.4.3; its script, tweak and CET folders are named immersive_third_person
+needs = ["RED4ext", "redscript", "Cyber Engine Tweaks"]
 
 [[mod]]
 name = "Appearance Menu Mod"

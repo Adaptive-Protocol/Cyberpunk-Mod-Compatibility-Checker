@@ -1,6 +1,6 @@
 # What's safe on patch 2.51
 
-List 2.51.3, 2026-12-17. Patch 2.51 came out on 2026-12-08. Confirmed by a launch test on 2026-12-15 (the game started and a new game loaded with the frameworks below): a framework at or above the version below shows green, and an older one shows red.
+List 2.51.4, 2026-12-20. Patch 2.51 came out on 2026-12-08. Confirmed by a launch test on 2026-12-15 (the game started and a new game loaded with the frameworks below): a framework at or above the version below shows green, and an older one shows red.
 
 **Updated for 2.51, with the lowest version to use:** RED4ext 1.32.0, Cyber Engine Tweaks 1.39.0, ArchiveXL 1.29.0, TweakXL 1.13.0, Codeware 1.22.0, Input Loader 0.2.7, Mod Settings 0.2.39. RED4ext 1.31.1 and older don't start on 2.51 (source: [RED4ext issue #171](https://github.com/wopss/RED4ext/issues/171), 2026-12-08).
 
@@ -13,6 +13,8 @@ List 2.51.3, 2026-12-17. Patch 2.51 came out on 2026-12-08. Confirmed by a launc
 A Dedra Core updated over an older version keeps its old `Map.reds`, which stops every script mod: delete `r6/scripts/DedraCore/Map.reds`, or remove Dedra Core and install it again (source: the maintainer's 2.51 install, 2026-12-17).
 
 **New in the list (2026-12-16):** RedData, RedFunctions, Mod Configuration Menu, All The Rigs - Fem V and New Game+. RED4ext 1.32.1 and New Game+ 1.5.0 loaded on 2.51 (2026-12-17).
+
+**Added 2026-12-20:** RedHttpClient, RedLocations, REDGraph, ACU, Extended Character Creation, CET Window Manager, CET Decluttered, NSG Better Traffic LOD, DismemberRange and Immersive Third Person, all seen loading on 2.51 with RED4ext 1.32.3. On the same install redscript 1.0.5 crashed while compiling and redscript 0.5.32 compiled cleanly; the app can't tell the two apart, so it shows no warning for this (source: the maintainer's 2.51 install, 2026-12-19).
 
 To stay on 2.5 until the frameworks catch up, Steam has it under Properties > Game Versions & Betas.
 
