@@ -854,7 +854,7 @@ fn last_launch(roots: &[&Path], exe: &str, framework: &dyn Fn(&str) -> bool, ent
         last.crash = Some((format!("Your last launch crashed because the game ran out of memory: {FREE}."), rel));
     }
     // no crash: the crash reporter's newest routine snapshot of this launch, from a few seconds before the game closed
-    if did.is_empty() && let Some(p) = reports.and_then(|d| files(&d.join("watch")).max_by_key(|p| changed(p))) && let Some(b) = read(&p, 4 << 20) {
+    if did.is_empty() && let Some(p) = reports.and_then(|d| files(&d.join("watch")).max_by_key(|p| (changed(p), name(p)))) && let Some(b) = read(&p, 4 << 20) {
         let t = String::from_utf8_lossy(&b);
         let at: String = field(&t, "Generated").unwrap_or("").chars().filter(char::is_ascii_digit).take(14).collect();
         if field(&t, "Game version").is_some_and(|v| v.contains(exe)) && at.len() == 14 && at >= stamp { mem = memory(&t) }
