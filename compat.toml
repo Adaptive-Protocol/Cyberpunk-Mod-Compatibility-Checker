@@ -46,8 +46,12 @@
 # Added RedHttpClient, RedLocations, REDGraph and seven mods with native plugins. That launch ran redscript 0.5.32: with redscript 1.0.5
 # the compiler itself crashed (a stack overflow in scc_lib.dll before any error was logged) on the same 1,526 script files. scc.exe
 # carries no version, so the list can't tell the two apart and redscript has no note.
+#
+# List 2.51.5, 2026-12-23: All The Rigs - Fem V 0.23.1alpha3-fix3 (its 2.51 test build) loads on the maintainer's 2.51 install, so the
+# mod's 2.51 note is gone; a pattern now flags only the copies whose README says "2.50 only". Added General Shadows Fix and Minor
+# Activities Quest Fixes. RedFunctions 0.25.1 and AudioXL 0.12.1 (Nexus files of 2026-12-21) still ship a build per patch, 2.51 included.
 schema = 1
-updated = "2026-12-20"
+updated = "2026-12-23"
 
 [[build]]
 game = "2.3.1"                                # patch 2.31, released 2025-09-11; draft: no launch test. The key assumes the exe reports product version 2.3.1,
@@ -213,8 +217,19 @@ notes = [{ build = "2.5.1", text = "Version 3.5.0 closes the game at launch on p
 name = "All The Rigs - Fem V"
 nexus_id = 38261
 detect = ["red4ext/plugins/AllTheRigsFem/AllTheRigsFem.dll"]
-needs = ["RED4ext", "Cyber Engine Tweaks", "ArchiveXL"]   # its README, 0.22.0alpha1: it is opened in CET and its rig binding needs ArchiveXL
-notes = [{ build = "2.5.1", text = "Version 0.22.0alpha1 is for patch 2.5 only, and RED4ext doesn't load it on 2.51: \"incompatible with the current patch\". It needs an update for 2.51; until then remove it together with its atr_player_rig_fem files in archive/pc/mod.", source = "the maintainer's 2.51 install, RED4ext log; the mod's README", date = "2026-12-15" }]
+needs = ["RED4ext", "Cyber Engine Tweaks", "ArchiveXL"]   # its README: it is opened in CET and its rig binding needs ArchiveXL. 0.23.1alpha3-fix3 loaded on the maintainer's 2.51 install (RED4ext log, 2026-12-23)
+
+[[mod]]
+name = "General Shadows Fix"
+nexus_id = 20405
+detect = ["bin/x64/plugins/cyber_engine_tweaks/mods/GeneralShadowsFix"]
+needs = ["Cyber Engine Tweaks", "redscript", "ArchiveXL"]   # from the files 0.98 installs: a CET mod, r6/scripts/GeneralShadowsFixes.reds and two .xl files
+
+[[mod]]
+name = "Minor Activities Quest Fixes"
+nexus_id = 27162
+detect = ["bin/x64/plugins/cyber_engine_tweaks/mods/minor_activities_quest_fixes"]
+needs = ["Cyber Engine Tweaks", "ArchiveXL"]   # from the files 1.16.0 installs: a CET mod, an archive and its .xl file
 
 [[mod]]
 name = "New Game+"
@@ -437,3 +452,16 @@ all = ["r6/scripts/DedraCore/Map.reds", "r6/scripts/DedraCore/Core.reds|!MapPins
 text = "Dedra Core was updated over an older version, and the old Map.reds is still there. redscript can't compile it against the new Core.reds, which stops every script mod. Delete Map.reds from r6/scripts/DedraCore, or remove Dedra Core and install it again."
 source = "the maintainer's 2.51 install, redscript log; Dedra Core 1.10's files"
 date = "2026-12-17"
+
+# 2026-12-23: All The Rigs - Fem V's DLL carries no version, so its builds are told apart by the first lines of its README.
+# 0.22.0alpha1 opens "0.22.0alpha1 | Cyberpunk 2077 2.50 only" and RED4ext refuses it on 2.51 ("incompatible with the current patch",
+# the maintainer's install, 2026-12-15). 0.23.1alpha3-fix3 opens "Cyberpunk 2077 2.51 only" and loads there (RED4ext log, 2026-12-23).
+[[pattern]]
+name = "All The Rigs - Fem V (a build for patch 2.5)"
+build = "2.5.1"
+nexus_id = 38261
+all = ["red4ext/plugins/AllTheRigsFem/README.txt|2.50 only"]
+remove = ["red4ext/plugins/AllTheRigsFem", "archive/pc/mod/atr_player_rig_fem.archive", "archive/pc/mod/atr_player_rig_fem.archive.xl"]
+text = "This All The Rigs - Fem V is a build for patch 2.5, and RED4ext doesn't load it on 2.51. Install its build for 2.51, or remove it together with its atr_player_rig_fem files in archive/pc/mod."
+source = "the maintainer's 2.51 install, RED4ext logs; the mod's README"
+date = "2026-12-23"
