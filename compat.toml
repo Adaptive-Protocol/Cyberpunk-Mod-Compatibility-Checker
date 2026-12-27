@@ -55,7 +55,8 @@
 # Blur Begone 2.7.0 and Torrent 1.6.0 added from the files they install on the maintainer's 2.51 install. RED4ext 1.32.3 loaded the
 # three plugins there (the framework reports 1.2.0) and redscript compiled all scripts without an error (logs of 2026-12-27), together
 # with ArchiveXL 1.29.5, TweakXL 1.13.2, Codeware 1.23.1 and REDGraph 0.7.6; nothing read says an older 2.51 build of those stopped
-# working, so their minimums stay.
+# working, so their minimums stay. GetTenSO Core and Advanced Pose 1.6.0 were in that launch too and are added: without the core,
+# a mod built on it stopped redscript there earlier the same day (unresolved reference 'GtCoreSlots').
 schema = 1
 updated = "2026-12-27"
 
@@ -200,6 +201,12 @@ nexus_id = 35340
 detect = ["red4ext/plugins/Cosmopolitan Night city/CNCNttnFramework.dll"]   # the DLL carries no version; its scripts are in r6/scripts/Cosmopolitan Framework
 needs = ["RED4ext", "redscript", "Codeware", "ArchiveXL", "TweakXL", "Mod Settings"]   # the requirements on its Nexus page, 2026-12-27
 
+[[framework]]
+name = "GetTenSO Core"
+nexus_id = 35521
+detect = ["r6/scripts/GetTenSO_CORE"]         # named after its folder; it also installs archive/pc/mod/zGetTenSO_CORE.archive and its .xl file
+needs = ["redscript", "ArchiveXL"]            # from the files it installs: scripts and an .xl file
+
 [[mod]]
 name = "Equipment-EX"
 nexus_id = 6945
@@ -309,6 +316,12 @@ name = "Torrent"
 nexus_id = 37031
 detect = ["red4ext/plugins/Torrent/Torrent.dll"]   # 1.6.0 in the DLL; its scripts sit in the same folder
 needs = ["RED4ext", "redscript"]
+
+[[mod]]
+name = "Advanced Pose - Bone Editor and IK for Photo Mode"
+nexus_id = 35013
+detect = ["red4ext/plugins/AdvancedPoseMod/AdvancedPoseMod.dll"]   # loaded as AdvancedPoseMod 1.6.0; the DLL carries no version
+needs = ["RED4ext", "redscript", "Codeware"]  # the requirements on its Nexus page
 
 [[mod]]
 name = "Appearance Menu Mod"
