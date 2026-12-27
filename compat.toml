@@ -53,9 +53,9 @@
 #
 # List 2.51.6, 2026-12-27: Cosmopolitan Framework 1.2 (its Nexus file of 2026-12-26, "compatible with 2.51"), Cosmopolitan Night City,
 # Blur Begone 2.7.0 and Torrent 1.6.0 added from the files they install on the maintainer's 2.51 install. RED4ext 1.32.3 loaded the
-# three plugins there (its log, 2026-12-27; the framework reports 1.2.0), together with ArchiveXL 1.29.4, TweakXL 1.13.2 and Codeware 1.23.0;
-# nothing read says an older 2.51 build of those three stopped working, so their minimums stay. Scripts didn't compile in that launch
-# because of an unrelated mod, so the script side of the four entries is not yet seen running.
+# three plugins there (the framework reports 1.2.0) and redscript compiled all scripts without an error (logs of 2026-12-27), together
+# with ArchiveXL 1.29.5, TweakXL 1.13.2, Codeware 1.23.1 and REDGraph 0.7.6; nothing read says an older 2.51 build of those stopped
+# working, so their minimums stay.
 schema = 1
 updated = "2026-12-27"
 
