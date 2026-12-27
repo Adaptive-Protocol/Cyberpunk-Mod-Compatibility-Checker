@@ -50,8 +50,13 @@
 # List 2.51.5, 2026-12-23: All The Rigs - Fem V 0.23.1alpha3-fix3 (its 2.51 test build) loads on the maintainer's 2.51 install, so the
 # mod's 2.51 note is gone; a pattern now flags only the copies whose README says "2.50 only". Added General Shadows Fix and Minor
 # Activities Quest Fixes. RedFunctions 0.25.1 and AudioXL 0.12.1 (Nexus files of 2026-12-21) still ship a build per patch, 2.51 included.
+#
+# List 2.51.6, 2026-12-27: Cosmopolitan Framework 1.2 (its Nexus file of 2026-12-26, "compatible with 2.51"), Cosmopolitan Night City,
+# Blur Begone 2.7.0 and Torrent 1.6.0 added from the files they install on the maintainer's 2.51 install; none has been through a launch
+# there yet. ArchiveXL 1.29.4, TweakXL 1.13.2 and Codeware 1.23.0 are installed there too; nothing read says an older 2.51 build stopped
+# working, so their minimums stay.
 schema = 1
-updated = "2026-12-23"
+updated = "2026-12-27"
 
 [[build]]
 game = "2.3.1"                                # patch 2.31, released 2025-09-11; draft: no launch test. The key assumes the exe reports product version 2.3.1,
@@ -188,6 +193,12 @@ nexus_id = 34967
 detect = ["red4ext/plugins/REDGraph/REDGraph.dll"]
 needs = ["RED4ext", "Cyber Engine Tweaks"]    # it also installs a CET mod folder of the same name
 
+[[framework]]
+name = "Cosmopolitan Framework"
+nexus_id = 35340
+detect = ["red4ext/plugins/Cosmopolitan Night city/CNCNttnFramework.dll"]   # the DLL carries no version; its scripts are in r6/scripts/Cosmopolitan Framework
+needs = ["RED4ext", "redscript", "Codeware", "ArchiveXL", "TweakXL", "Mod Settings"]   # the requirements on its Nexus page, 2026-12-27
+
 [[mod]]
 name = "Equipment-EX"
 nexus_id = 6945
@@ -279,6 +290,24 @@ name = "Immersive Third Person"
 nexus_id = 32203
 detect = ["red4ext/plugins/ImmersiveThirdPerson/ImmersiveThirdPerson.dll"]   # 1.4.3; its script, tweak and CET folders are named immersive_third_person
 needs = ["RED4ext", "redscript", "Cyber Engine Tweaks"]
+
+[[mod]]
+name = "Cosmopolitan Night City"
+nexus_id = 5909
+detect = ["r6/scripts/Cosmopolitan Night city - CNC"]
+needs = ["Cosmopolitan Framework"]            # "new requirement" in its 3.2 changelog (Nexus page)
+
+[[mod]]
+name = "Blur Begone"
+nexus_id = 8105
+detect = ["red4ext/plugins/BlurBegone/BlurBegoneNative.dll"]   # 2.7.0 in the DLL; its scripts sit in the same folder
+needs = ["RED4ext", "redscript"]
+
+[[mod]]
+name = "Torrent"
+nexus_id = 37031
+detect = ["red4ext/plugins/Torrent/Torrent.dll"]   # 1.6.0 in the DLL; its scripts sit in the same folder
+needs = ["RED4ext", "redscript"]
 
 [[mod]]
 name = "Appearance Menu Mod"
