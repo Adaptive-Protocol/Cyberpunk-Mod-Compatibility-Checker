@@ -18,7 +18,7 @@ A Dedra Core updated over an older version keeps its old `Map.reds`, which stops
 
 **Added 2026-12-23:** General Shadows Fix and Minor Activities Quest Fixes.
 
-**Added 2026-12-27:** Cosmopolitan Framework, Cosmopolitan Night City, Blur Begone and Torrent, from the files they install. They are checked for their requirements only; none has been through a launch test on 2.51 yet.
+**Added 2026-12-27:** Cosmopolitan Framework, Cosmopolitan Night City, Blur Begone and Torrent, from the files they install. RED4ext loaded the plugins of Cosmopolitan Framework 1.2, Blur Begone 2.7.0 and Torrent 1.6.0 on 2.51 (source: the maintainer's 2.51 install, 2026-12-27); their scripts are not yet seen running.
 
 To stay on 2.5 until the frameworks catch up, Steam has it under Properties > Game Versions & Betas.
 

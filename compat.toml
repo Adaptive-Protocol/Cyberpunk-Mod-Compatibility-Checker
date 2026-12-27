@@ -52,9 +52,10 @@
 # Activities Quest Fixes. RedFunctions 0.25.1 and AudioXL 0.12.1 (Nexus files of 2026-12-21) still ship a build per patch, 2.51 included.
 #
 # List 2.51.6, 2026-12-27: Cosmopolitan Framework 1.2 (its Nexus file of 2026-12-26, "compatible with 2.51"), Cosmopolitan Night City,
-# Blur Begone 2.7.0 and Torrent 1.6.0 added from the files they install on the maintainer's 2.51 install; none has been through a launch
-# there yet. ArchiveXL 1.29.4, TweakXL 1.13.2 and Codeware 1.23.0 are installed there too; nothing read says an older 2.51 build stopped
-# working, so their minimums stay.
+# Blur Begone 2.7.0 and Torrent 1.6.0 added from the files they install on the maintainer's 2.51 install. RED4ext 1.32.3 loaded the
+# three plugins there (its log, 2026-12-27; the framework reports 1.2.0), together with ArchiveXL 1.29.4, TweakXL 1.13.2 and Codeware 1.23.0;
+# nothing read says an older 2.51 build of those three stopped working, so their minimums stay. Scripts didn't compile in that launch
+# because of an unrelated mod, so the script side of the four entries is not yet seen running.
 schema = 1
 updated = "2026-12-27"
 
