@@ -1,6 +1,6 @@
 # What's safe on patch 2.51
 
-List 2.51.6, 2026-12-27. Patch 2.51 came out on 2026-12-08. Confirmed by a launch test on 2026-12-15 (the game started and a new game loaded with the frameworks below): a framework at or above the version below shows green, and an older one shows red.
+List 2.51.7, 2027-01-01. Patch 2.51 came out on 2026-12-08. Confirmed by a launch test on 2026-12-15 (the game started and a new game loaded with the frameworks below): a framework at or above the version below shows green, and an older one shows red.
 
 **Updated for 2.51, with the lowest version to use:** RED4ext 1.32.0, Cyber Engine Tweaks 1.39.0, ArchiveXL 1.29.0, TweakXL 1.13.0, Codeware 1.22.0, Input Loader 0.2.7, Mod Settings 0.2.39. RED4ext 1.31.1 and older don't start on 2.51 (source: [RED4ext issue #171](https://github.com/wopss/RED4ext/issues/171), 2026-12-08).
 
@@ -19,6 +19,8 @@ A Dedra Core updated over an older version keeps its old `Map.reds`, which stops
 **Added 2026-12-23:** General Shadows Fix and Minor Activities Quest Fixes.
 
 **Added 2026-12-27:** Cosmopolitan Framework, GetTenSO Core, Cosmopolitan Night City, Blur Begone, Torrent and Advanced Pose, from the files they install. RED4ext loaded the plugins of Cosmopolitan Framework 1.2, Blur Begone 2.7.0, Torrent 1.6.0 and Advanced Pose 1.6.0 on 2.51 and redscript compiled without an error (source: the maintainer's 2.51 install, 2026-12-27).
+
+**Added 2027-01-01:** RedLogger, Redscript Config Framework and World Builder, after a clean launch with them on 2.51 (source: the maintainer's 2.51 install, 2027-01-01). Cyber Engine Tweaks 1.40.0 and ArchiveXL 1.29.6 ran in the same launch.
 
 To stay on 2.5 until the frameworks catch up, Steam has it under Properties > Game Versions & Betas.
 
