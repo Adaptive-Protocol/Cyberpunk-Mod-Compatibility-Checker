@@ -57,8 +57,14 @@
 # with ArchiveXL 1.29.5, TweakXL 1.13.2, Codeware 1.23.1 and REDGraph 0.7.6; nothing read says an older 2.51 build of those stopped
 # working, so their minimums stay. GetTenSO Core and Advanced Pose 1.6.0 were in that launch too and are added: without the core,
 # a mod built on it stopped redscript there earlier the same day (unresolved reference 'GtCoreSlots').
+#
+# List 2.51.7, 2027-01-01: RedLogger 1.5.2, Redscript Config Framework 3.4.3 (its plugin loads as RedRCFInput 0.6.0) and World Builder
+# 2.1.2 (WorldBuilderTools 1.2.1) added after a clean launch on the maintainer's 2.51 install (RED4ext 1.32.3 loaded 44 plugins and
+# redscript compiled without an error, logs of 2027-01-01). Cyber Engine Tweaks 1.40.0 and ArchiveXL 1.29.6 ran in that launch; nothing
+# read says an older 2.51 build of either stopped working, so their minimums stay. DigitalVixen Core 5.1.2 needs no entry: the app
+# reads script cores from their own files.
 schema = 1
-updated = "2026-12-27"
+updated = "2027-01-01"
 
 [[build]]
 game = "2.3.1"                                # patch 2.31, released 2025-09-11; draft: no launch test. The key assumes the exe reports product version 2.3.1,
@@ -207,6 +213,18 @@ nexus_id = 35521
 detect = ["r6/scripts/GetTenSO_CORE"]         # named after its folder; it also installs archive/pc/mod/zGetTenSO_CORE.archive and its .xl file
 needs = ["redscript", "ArchiveXL"]            # from the files it installs: scripts and an .xl file
 
+[[framework]]
+name = "RedLogger"
+nexus_id = 31920
+detect = ["red4ext/plugins/RedLogger/RedLogger.dll"]   # a loader for builds/RedLogger_2_31, _2_50 and _2_51.dll; it also installs r6/scripts/RedLogger
+needs = ["RED4ext", "redscript"]
+
+[[framework]]
+name = "Redscript Config Framework"
+nexus_id = 30726
+detect = ["red4ext/plugins/RedRCFInput/RedRCFInput.dll"]   # the DLL carries no version; its scripts are in r6/scripts/RedscriptConfigFramework
+needs = ["RED4ext", "redscript", "Codeware", "RedFunctions"]   # from the files 3.4.3 installs: a plugin, and scripts that import Codeware and RedFunctions
+
 [[mod]]
 name = "Equipment-EX"
 nexus_id = 6945
@@ -322,6 +340,12 @@ name = "Advanced Pose - Bone Editor and IK for Photo Mode"
 nexus_id = 35013
 detect = ["red4ext/plugins/AdvancedPoseMod/AdvancedPoseMod.dll"]   # loaded as AdvancedPoseMod 1.6.0; the DLL carries no version
 needs = ["RED4ext", "redscript", "Codeware"]  # the requirements on its Nexus page
+
+[[mod]]
+name = "World Builder"
+nexus_id = 20660
+detect = ["red4ext/plugins/WorldBuilder/WorldBuilderTools.dll"]   # loaded as WorldBuilderTools 1.2.1; the DLL carries no version
+needs = ["RED4ext", "redscript", "Cyber Engine Tweaks", "ArchiveXL"]   # from the files 2.1.2 installs: a plugin, a script, the CET mod entSpawner and an .xl file
 
 [[mod]]
 name = "Appearance Menu Mod"

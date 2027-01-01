@@ -13,7 +13,7 @@
 # reach:    a correction for any mod: { detect, reach, why }.
 
 schema = 1
-updated = "2026-11-25"
+updated = "2027-01-01"
 
 # 2026-11-25: the archive cores on the maintainer's install. Each fingerprint was read from the archive in that version's
 # Nexus download and matches the installed copy. Suite globs are by file name, and only where the author's naming is clear.
@@ -24,10 +24,10 @@ nexus_id = 16356
 detect = ["archive/pc/mod/#_scorpion_zenitex_core_dependency.archive"]
 needs = ["ArchiveXL", "TweakXL"]
 reach = "contained"                            # its 2,359-line tweak file defines its own ScorpionTank records
-versions = [{ version = "5.1.8", fingerprint = "3bc6e7f4e6ffee06" }]
+versions = [{ version = "5.1.8", fingerprint = "3bc6e7f4e6ffee06" }, { version = "6.0.1", fingerprint = "7387e92b0782b809" }, { version = "6.0.2", fingerprint = "99490e3073f63ea8" }]
 suite = [{ detect = "archive/pc/mod/*scorpion_*.archive" }]
-source = "Nexus download 5.1.8; plan notes 2026-11-24"
-date = "2026-11-25"
+source = "Nexus downloads 5.1.8, 6.0.1 and 6.0.2; plan notes 2026-11-24"
+date = "2027-01-01"
 
 [[core]]
 name = "Military Palette Texture Library"      # Zenitex's second shared base, on the same Nexus page
@@ -42,9 +42,18 @@ date = "2026-11-25"
 name = "Deceptious Quest Core"
 nexus_id = 7831
 detect = ["archive/pc/mod/zDeceptiousQuestCore.archive"]
-versions = [{ version = "3.2.0", fingerprint = "ec027f9778e4755a" }, { version = "3.3.3", fingerprint = "8cb16ceb0b6e273c" }]
-source = "Nexus downloads 3.2.0 and 3.3.3"
-date = "2026-11-25"
+versions = [{ version = "3.2.0", fingerprint = "ec027f9778e4755a" }, { version = "3.3.3", fingerprint = "8cb16ceb0b6e273c" }, { version = "3.3.4", fingerprint = "34c8ce37b0867e7a" }]
+source = "Nexus downloads 3.2.0, 3.3.3 and 3.3.4"
+date = "2027-01-01"
+
+[[core]]
+name = "Brutalist Japantown - Core Mod"
+nexus_id = 34594
+detect = ["archive/pc/mod/Brutalist Japantown.archive"]
+needs = ["ArchiveXL"]
+versions = [{ version = "2.1", fingerprint = "4b2ba491a07ced91" }]   # 2 ships the same archive; only its removals .xl file differs
+source = "Nexus downloads 2 and 2.1"
+date = "2027-01-01"
 
 [[core]]
 name = "Dedra Core"
