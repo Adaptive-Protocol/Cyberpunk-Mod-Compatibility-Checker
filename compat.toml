@@ -63,8 +63,14 @@
 # redscript compiled without an error, logs of 2027-01-01). Cyber Engine Tweaks 1.40.0 and ArchiveXL 1.29.6 ran in that launch; nothing
 # read says an older 2.51 build of either stopped working, so their minimums stay. DigitalVixen Core 5.1.2 needs no entry: the app
 # reads script cores from their own files.
+#
+# List 2.51.8, 2027-01-02: Torrent 1.6.0 crashed the game during a fast travel on the maintainer's 2.51 install (crash report of
+# 2027-01-02: an access violation under TorrentSystem.OnTrafficAttach, TorrentArrival.Queue and DelaySystem.DelayCallbackNextFrame).
+# 1.6.1 keeps waiting vehicles in its own list; its script says of the game's queue "a loading screen can fill it.
+# DelayCallbackNextFrame crashes past 1024". So 2.51 gets a minimum of 1.6.1. 1.5.0 doesn't make that call and has no crash on
+# record, but the minimum flags it too. 1.6.1 is installed there and not yet launched.
 schema = 1
-updated = "2027-01-01"
+updated = "2027-01-02"
 
 [[build]]
 game = "2.3.1"                                # patch 2.31, released 2025-09-11; draft: no launch test. The key assumes the exe reports product version 2.3.1,
@@ -332,7 +338,8 @@ needs = ["RED4ext", "redscript"]
 [[mod]]
 name = "Torrent"
 nexus_id = 37031
-detect = ["red4ext/plugins/Torrent/Torrent.dll"]   # 1.6.0 in the DLL; its scripts sit in the same folder
+detect = ["red4ext/plugins/Torrent/Torrent.dll"]   # the DLL carries its version; its scripts sit in the same folder
+min = { "2.3.1" = "0", "2.5" = "0", "2.5.1" = "1.6.1" }   # "0": no minimum is known for those patches, and leaving them out would turn the row gray there. 1.6.0 can crash the game during a loading screen such as a fast travel (the maintainer's 2.51 install, crash report of 2027-01-02; fixed in 1.6.1 per its script)
 needs = ["RED4ext", "redscript"]
 
 [[mod]]
